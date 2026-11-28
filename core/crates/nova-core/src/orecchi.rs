@@ -13,7 +13,7 @@
 //! massimo un minuto, e ogni ascolto riparte da zero.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use nova_portale::voce::FREQUENZA_DEL_MICROFONO;
@@ -38,7 +38,13 @@ pub struct Lontano {
     vivo: AtomicBool,
     /// La conversazione dal vivo, quando c'e': riceve gli stessi pezzi.
     rubinetto: Mutex<Option<mpsc::Sender<Vec<i16>>>>,
+    /// Quanto forte sente adesso: vedi [`Lontano::livello`].
+    livello: AtomicU32,
 }
+
+/// Di quanto cala a ogni pezzo il livello ricordato, se il pezzo nuovo e'
+/// piu' piano: dopo un secondo di silenzio ne resta un decimo.
+const IL_LIVELLO_CALA: f32 = 0.8;
 
 fn registro() -> &'static Mutex<HashMap<String, Arc<Lontano>>> {
     static R: OnceLock<Mutex<HashMap<String, Arc<Lontano>>>> = OnceLock::new();
@@ -59,6 +65,7 @@ pub fn arriva(id: &str, nome: &str, campioni: &[i16]) -> Option<Arc<Lontano>> {
                     raccolti: Arc::new(Mutex::new(Vec::new())),
                     vivo: AtomicBool::new(true),
                     rubinetto: Mutex::new(None),
+                    livello: AtomicU32::new(0f32.to_bits()),
                 });
                 r.insert(id.to_string(), o.clone());
                 (o, true)
@@ -76,6 +83,11 @@ pub fn chiudi(id: &str) {
         o.rubinetto.lock().unwrap().take();
         o.raccolti.lock().unwrap().clear();
     }
+}
+
+/// L'orecchio del dispositivo `id`, se sta mandando il suo microfono.
+pub fn di(id: &str) -> Option<Arc<Lontano>> {
+    registro().lock().unwrap().get(id).cloned()
 }
 
 /// Gli orecchi aperti adesso: chi sono e come si chiamano.
@@ -96,7 +108,21 @@ impl Lontano {
         self.vivo.load(Ordering::SeqCst)
     }
 
+    /// Quanto forte sente questo orecchio, da 0 a 1: l'energia dei pezzi
+    /// dell'ultimo secondo circa. Serve a chi guarda (il pannello, una
+    /// prova), non a decidere cos'e' voce: quello lo fa l'ascolto.
+    pub fn livello(&self) -> f32 {
+        f32::from_bits(self.livello.load(Ordering::Relaxed))
+    }
+
     fn versa(&self, campioni: &[i16]) {
+        if !campioni.is_empty() {
+            let somma: f64 = campioni.iter().map(|c| (*c as f64 / 32768.0).powi(2)).sum();
+            let energia = (somma / campioni.len() as f64).sqrt() as f32;
+            let ricordato = self.livello() * IL_LIVELLO_CALA;
+            self.livello
+                .store(energia.max(ricordato).to_bits(), Ordering::Relaxed);
+        }
         {
             let mut v = self.raccolti.lock().unwrap();
             v.extend(campioni.iter().map(|c| *c as f32 / 32768.0));
@@ -190,6 +216,26 @@ mod prove {
         // Ricollegato, e' un orecchio nuovo.
         assert!(arriva(id, "Tab A8", &pezzo(0, false)).is_some());
         chiudi(id);
+    }
+
+    #[test]
+    fn il_livello_dice_quanto_forte_sente_adesso() {
+        let id = "prova-livello";
+        let o = arriva(id, "tablet", &pezzo(0, false)).unwrap();
+        assert!(Arc::ptr_eq(&di(id).unwrap(), &o));
+        assert!(o.livello() < 0.001, "la stanza: {}", o.livello());
+        arriva(id, "tablet", &pezzo(1, true));
+        // Un tono a 6000 su 32768: 0,13 efficaci.
+        assert!((0.12..0.14).contains(&o.livello()), "{}", o.livello());
+        // Tornato il silenzio cala piano, e dopo un secondo resta poco.
+        arriva(id, "tablet", &pezzo(2, false));
+        assert!((0.09..0.12).contains(&o.livello()), "{}", o.livello());
+        for n in 3..13 {
+            arriva(id, "tablet", &pezzo(n, false));
+        }
+        assert!(o.livello() < 0.02, "{}", o.livello());
+        chiudi(id);
+        assert!(di(id).is_none());
     }
 
     #[test]

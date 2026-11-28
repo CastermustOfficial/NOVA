@@ -369,7 +369,10 @@ async fn dal_vivo(bus: &Bus, orecchio: &Orecchio, comando: &str, riprende: bool)
             let primo = (!comando.trim().is_empty()).then(|| comando.to_string());
             let microfono = match orecchio {
                 Orecchio::DelPc(nome) => crate::live::Microfono::DelPc(nome.clone()),
-                Orecchio::Lontano(o) => crate::live::Microfono::Lontano(o.dal_vivo()),
+                Orecchio::Lontano(o) => crate::live::Microfono::Lontano {
+                    pezzi: o.dal_vivo(),
+                    bocca: crate::bocche::di(&o.id).map(|b| b as Arc<dyn crate::live::Bocca>),
+                },
             };
             crate::live::conversa_davvero(
                 server.clone(),
@@ -807,6 +810,36 @@ mod prove {
         s.fase.store(SVEGLIA, Ordering::SeqCst);
         lascia(&bus, IL_PC);
         assert_eq!(fase(), SVEGLIA);
+
+        // D457: la voce esce dal dispositivo che ha la conversazione,
+        // finche' e' aperta e lui ha una bocca; se no dal PC.
+        let (filo, _righe) = tokio::sync::mpsc::channel(8);
+        let bocca = crate::bocche::apri("tablet", "Tab A8", filo);
+        s.fase.store(IN_PAUSA, Ordering::SeqCst);
+        assert!(rivendica_alle("tablet", dopo(8000)));
+        assert!(
+            crate::caps_voce::bocca_della_conversazione().is_none(),
+            "a conversazione chiusa la voce e' del PC"
+        );
+        s.fase.store(SVEGLIA, Ordering::SeqCst);
+        let scelta = crate::caps_voce::bocca_della_conversazione().expect("aperta, e' del tablet");
+        assert!(Arc::ptr_eq(&scelta, &bocca));
+        crate::bocche::chiudi(&bocca);
+        assert!(
+            crate::caps_voce::bocca_della_conversazione().is_none(),
+            "se il tablet se n'e' andato la voce torna al PC"
+        );
+        let (filo, _righe) = tokio::sync::mpsc::channel(8);
+        let di_un_altro = crate::bocche::apri("un altro", "telefono", filo);
+        assert!(
+            crate::caps_voce::bocca_della_conversazione().is_none(),
+            "la bocca di un altro dispositivo non c'entra"
+        );
+        crate::bocche::chiudi(&di_un_altro);
+        s.fase.store(IN_PAUSA, Ordering::SeqCst);
+        assert!(rivendica_alle(IL_PC, dopo(8100)));
+        s.fase.store(SVEGLIA, Ordering::SeqCst);
+        assert!(crate::caps_voce::bocca_della_conversazione().is_none());
 
         // Spegnere il risveglio a mano ferma tutti gli orecchi e chiude.
         s.fase.store(IN_PAUSA, Ordering::SeqCst);

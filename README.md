@@ -1064,10 +1064,10 @@ microfono**.
 Un tablet puo' fare da schermo, microfono e altoparlante di NOVA, mentre il
 lavoro lo fa il PC (D448). Ci sono la porta sul PC e il programma del tablet
 (`core/tablet`, D449), che mostra l'orb e la chat e a cui si scrive. Della
-voce c'e' l'orecchio (D455): il microfono del tablet arriva al PC, la frase
-di risveglio vale anche detta al tablet, e la conversazione e' del
-dispositivo che l'ha sentita per primo. La risposta per ora esce dal PC:
-l'altoparlante del tablet e' in lavorazione.
+voce ci sono l'orecchio (D455) e la bocca (D457): il microfono del tablet
+arriva al PC, la frase di risveglio vale anche detta al tablet, la
+conversazione e' del dispositivo che l'ha sentita per primo, e la risposta
+esce dal suo altoparlante.
 
 Il programma del tablet e' in Rust, con Tauri come la finestra del PC, e si
 costruisce per Android con l'SDK e l'NDK. Questa e' la versione di prova,

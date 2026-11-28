@@ -436,7 +436,57 @@ try:
     controlla("dalla pipe del PC nessuno manda un microfono: il metodo non c'e'",
               "metodo sconosciuto: voce/pezzo" in errore_di("voce/pezzo", **PEZZO),
               errore_di("voce/pezzo", **PEZZO))
+
+    print("\n11. la voce di NOVA esce dal dispositivo (D457)")
+    riga_sua = [x for x in rpc("portale/stato")["dispositivi"] if x["id"] == ident][0]
+    controlla("il pannello sa che il dispositivo ascolta, quanto sente, e che ha una bocca",
+              riga_sua.get("ascolta") is True and riga_sua.get("parla") is True
+              and isinstance(riga_sua.get("livello"), float) and riga_sua["livello"] < 0.001,
+              json.dumps(riga_sua))
+    # Un pezzo forte: il livello sale.
+    forte = b"".join((8000 if n % 40 < 20 else -8000).to_bytes(2, "little", signed=True) for n in range(1600))
+    d.manda({"jsonrpc": "2.0", "method": "voce/pezzo", "params": {"pcm": base64.b64encode(forte).decode()}})
+    d.chiedi("ping", ident=20)
+    livello = [x for x in rpc("portale/stato")["dispositivi"] if x["id"] == ident][0]["livello"]
+    controlla("e il livello segue quello che sente", 0.2 < livello < 0.3, str(livello))
+
+    def voce_arrivata(chi, secondi=10):
+        """I campioni di voce arrivati a questo collegamento, e se gli e' stato detto di tacere."""
+        campioni, fine = [], time.time() + secondi
+        while time.time() < fine:
+            try:
+                r = chi.riga(max(0.1, fine - time.time()))
+            except socket.timeout:
+                break
+            if r is None:
+                break
+            if r.get("method") == "event" and r["params"].get("topic") == "voce.suona":
+                grezzi = base64.b64decode(r["params"]["data"]["pcm"])
+                campioni += [int.from_bytes(grezzi[i:i + 2], "little", signed=True)
+                             for i in range(0, len(grezzi), 2)]
+                if len(campioni) >= 24000:
+                    break
+        return campioni
+
+    r = rpc("portale/suona", id=ident, secondi=1)
+    controlla("la prova dell'altoparlante parte, e dice quanto dura",
+              r.get("suonata") is True and abs(r.get("secondi", 0) - 1.0) < 0.01
+              and r.get("nome") == "tablet che ascolta", json.dumps(r))
+    nota = voce_arrivata(d)
+    controlla("al dispositivo arriva un secondo di voce a 24 kHz", len(nota) == 24000, str(len(nota)))
+    salite = sum(1 for a, b in zip(nota, nota[1:]) if a < 0 <= b)
+    controlla("ed e' la nota della prova: un la, forte il giusto",
+              439 <= salite <= 441 and 12000 < max(nota) < 14000, f"{salite} salite, picco {max(nota)}")
+    controlla("a chi guarda e basta la voce non arriva: non passa dal bus",
+              voce_arrivata(occhio, 2) == [])
+    controlla("un dispositivo che non c'e' non suona, e si dice perche'",
+              "non e' collegato" in errore_di("portale/suona", id="nessuno"),
+              errore_di("portale/suona", id="nessuno"))
+    controlla("e la prova dura al massimo cinque secondi",
+              rpc("portale/suona", id=ident, secondi=600).get("secondi") == 5.0)
     d.chiudi()
+    controlla("uscito il dispositivo, la sua bocca non c'e' piu'",
+              aspetta_che(lambda: "non e' collegato" in errore_di("portale/suona", id=ident)))
     e = evento_orecchio(occhio)
     controlla("quando il dispositivo esce il suo orecchio si chiude",
               e == {"id": ident, "nome": "tablet che ascolta", "aperto": False}, json.dumps(e))

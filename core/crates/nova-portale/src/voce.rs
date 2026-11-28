@@ -37,6 +37,24 @@ pub const MS_DI_UN_PEZZO: u32 = 100;
 /// manda di piu' lunghi non e' il nostro programma.
 pub const CAMPIONI_IN_UN_PEZZO_AL_PIU: usize = FREQUENZA_DEL_MICROFONO as usize * 2;
 
+/// L'argomento con cui il PC manda al dispositivo un pezzo di voce da
+/// suonare (D457). Viaggia con la forma di un evento, ma scritto solo sul
+/// filo di quel dispositivo: la voce non passa dal bus, dove la sentirebbe
+/// chiunque sia iscritto.
+pub const ARGOMENTO_SUONA: &str = "voce.suona";
+
+/// L'argomento con cui il PC dice al dispositivo di tacere subito: chi
+/// ascolta ha parlato sopra, e quello che era in coda si butta.
+pub const ARGOMENTO_ZITTA: &str = "voce.zitta";
+
+/// La frequenza della voce che viaggia verso il dispositivo: quella che
+/// producono i motori vocali del PC e la conversazione dal vivo.
+pub const FREQUENZA_DELLA_VOCE: u32 = 24_000;
+
+/// Quanti campioni di voce in un pezzo verso il dispositivo: un quinto di
+/// secondo. Una frase intera si manda cosi', a pezzi.
+pub const CAMPIONI_DI_VOCE_PER_PEZZO: usize = FREQUENZA_DELLA_VOCE as usize / 5;
+
 /// I parametri di `voce/pezzo` per questi campioni.
 pub fn pezzo(campioni: &[i16]) -> Value {
     let mut byte = Vec::with_capacity(campioni.len() * 2);
@@ -68,24 +86,61 @@ pub fn leggi_il_pezzo(params: &Value) -> Result<Vec<i16>, String> {
         .collect())
 }
 
+/// Porta dei campioni mono da una frequenza a un'altra mentre arrivano.
+///
+/// Un'interpolazione lineare che non ricomincia a ogni blocco: fra un
+/// blocco e l'altro tiene i campioni non consumati e il punto dov'era
+/// arrivata, se no a ogni giuntura ci sarebbe uno scatto. La usano il
+/// microfono del dispositivo, verso i 16 kHz del canale, e il suo
+/// altoparlante, dai 24 kHz della voce alla frequenza che vuole lui.
+pub struct Ricampiona {
+    /// Quanti campioni della sorgente per ogni campione che esce.
+    passo: f64,
+    /// I campioni della sorgente non ancora consumati.
+    mono: Vec<f32>,
+    /// Dove cade il prossimo campione che esce, dentro `mono`.
+    posizione: f64,
+}
+
+impl Ricampiona {
+    pub fn nuovo(da: u32, a: u32) -> Ricampiona {
+        Ricampiona {
+            passo: da.max(1) as f64 / a.max(1) as f64,
+            mono: Vec::new(),
+            posizione: 0.0,
+        }
+    }
+
+    /// Un blocco della sorgente: aggiunge a `fuori` i campioni che con
+    /// questo blocco si possono calcolare.
+    pub fn versa(&mut self, blocco: &[f32], fuori: &mut Vec<f32>) {
+        self.mono.extend_from_slice(blocco);
+        // Ogni campione che esce sta fra due della sorgente: servono tutti e
+        // due, quindi l'ultimo della sorgente aspetta il blocco dopo.
+        while (self.posizione.floor() as usize) + 1 < self.mono.len() {
+            let sotto = self.posizione.floor() as usize;
+            let frazione = (self.posizione - sotto as f64) as f32;
+            fuori.push(self.mono[sotto] * (1.0 - frazione) + self.mono[sotto + 1] * frazione);
+            self.posizione += self.passo;
+        }
+        let consumati = (self.posizione.floor() as usize).min(self.mono.len());
+        self.mono.drain(..consumati);
+        self.posizione -= consumati as f64;
+    }
+}
+
 /// Dal microfono del dispositivo ai pezzi che viaggiano.
 ///
 /// Il microfono consegna quello che vuole lui: 48 kHz o 44,1, uno o due
 /// canali, a blocchi di lunghezza qualunque. Qui diventano pezzi da
 /// [`MS_DI_UN_PEZZO`] a [`FREQUENZA_DEL_MICROFONO`], mono: i canali si
 /// mediano (per capire una voce un microfono stereo non serve) e la
-/// frequenza si porta con un'interpolazione lineare che non ricomincia a
-/// ogni blocco, se no a ogni giuntura ci sarebbe uno scatto.
+/// frequenza si porta con [`Ricampiona`].
 pub struct Pezzi {
     canali: usize,
-    /// Quanti campioni della sorgente per ogni campione che esce.
-    passo: f64,
-    /// I campioni mono della sorgente non ancora consumati.
-    mono: Vec<f32>,
+    ricampiona: Ricampiona,
     /// Un blocco finito a meta' di un quadro: i canali che aspettano gli altri.
     a_meta: Vec<f32>,
-    /// Dove cade il prossimo campione che esce, dentro `mono`.
-    posizione: f64,
     /// I campioni usciti che non fanno ancora un pezzo.
     pronti: Vec<i16>,
 }
@@ -95,10 +150,8 @@ impl Pezzi {
     pub fn nuovo(frequenza: u32, canali: usize) -> Pezzi {
         Pezzi {
             canali: canali.max(1),
-            passo: frequenza.max(1) as f64 / FREQUENZA_DEL_MICROFONO as f64,
-            mono: Vec::new(),
+            ricampiona: Ricampiona::nuovo(frequenza, FREQUENZA_DEL_MICROFONO),
             a_meta: Vec::new(),
-            posizione: 0.0,
             pronti: Vec::new(),
         }
     }
@@ -108,25 +161,18 @@ impl Pezzi {
     pub fn versa(&mut self, blocco: &[f32]) -> Vec<Vec<i16>> {
         self.a_meta.extend_from_slice(blocco);
         let interi = self.a_meta.len() / self.canali * self.canali;
-        for quadro in self.a_meta[..interi].chunks_exact(self.canali) {
-            self.mono
-                .push(quadro.iter().sum::<f32>() / self.canali as f32);
-        }
+        let mono: Vec<f32> = self.a_meta[..interi]
+            .chunks_exact(self.canali)
+            .map(|quadro| quadro.iter().sum::<f32>() / self.canali as f32)
+            .collect();
         self.a_meta.drain(..interi);
-
-        // Ogni campione che esce sta fra due della sorgente: servono tutti e
-        // due, quindi l'ultimo della sorgente aspetta il blocco dopo.
-        while (self.posizione.floor() as usize) + 1 < self.mono.len() {
-            let sotto = self.posizione.floor() as usize;
-            let frazione = (self.posizione - sotto as f64) as f32;
-            let c = self.mono[sotto] * (1.0 - frazione) + self.mono[sotto + 1] * frazione;
-            self.pronti
-                .push((c.clamp(-1.0, 1.0) * 32767.0).round() as i16);
-            self.posizione += self.passo;
-        }
-        let consumati = (self.posizione.floor() as usize).min(self.mono.len());
-        self.mono.drain(..consumati);
-        self.posizione -= consumati as f64;
+        let mut usciti = Vec::new();
+        self.ricampiona.versa(&mono, &mut usciti);
+        self.pronti.extend(
+            usciti
+                .iter()
+                .map(|c| (c.clamp(-1.0, 1.0) * 32767.0).round() as i16),
+        );
 
         let lungo = (FREQUENZA_DEL_MICROFONO * MS_DI_UN_PEZZO / 1000) as usize;
         let mut fuori = Vec::new();
@@ -215,6 +261,56 @@ mod prove {
         }
         assert_eq!(tutto_insieme.len(), 10);
         assert_eq!(un_po_alla_volta, tutto_insieme);
+    }
+
+    /// D457: la voce verso l'altoparlante del dispositivo, da 24 kHz a
+    /// quello che vuole lui, a blocchi come arrivano.
+    #[test]
+    fn la_voce_si_porta_alla_frequenza_dell_altoparlante_senza_scatti() {
+        let voce: Vec<f32> = tono(
+            300.0,
+            FREQUENZA_DELLA_VOCE,
+            1,
+            FREQUENZA_DELLA_VOCE as usize,
+        );
+        for all_altoparlante in [48_000u32, 44_100, 24_000] {
+            let mut tutto = Vec::new();
+            Ricampiona::nuovo(FREQUENZA_DELLA_VOCE, all_altoparlante).versa(&voce, &mut tutto);
+            // Un secondo di voce e' un secondo di altoparlante, meno l'ultimo
+            // campione che aspetta il blocco dopo.
+            let attesi = all_altoparlante as usize;
+            assert!(
+                tutto.len() <= attesi && tutto.len() + 3 >= attesi,
+                "{all_altoparlante}: {}",
+                tutto.len()
+            );
+            let salite = tutto
+                .windows(2)
+                .filter(|w| w[0] < 0.0 && w[1] >= 0.0)
+                .count();
+            assert!(
+                (299..=301).contains(&salite),
+                "{all_altoparlante} Hz: {salite} salite"
+            );
+            // A pezzi da un quinto di secondo, come viaggia: esce uguale.
+            let mut a_pezzi = Vec::new();
+            let mut r = Ricampiona::nuovo(FREQUENZA_DELLA_VOCE, all_altoparlante);
+            for pezzo in voce.chunks(CAMPIONI_DI_VOCE_PER_PEZZO) {
+                r.versa(pezzo, &mut a_pezzi);
+            }
+            // Uguale a meno dell'arrotondamento dei conti in virgola: nessuno
+            // scatto alle giunture.
+            assert!(a_pezzi.len().abs_diff(tutto.len()) <= 1);
+            let scarto = a_pezzi
+                .iter()
+                .zip(&tutto)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert!(scarto < 1e-3, "{all_altoparlante} Hz: scarto {scarto}");
+        }
+        assert_eq!(CAMPIONI_DI_VOCE_PER_PEZZO, 4800);
+        // Un pezzo di voce sta nel pezzo piu' lungo che i due capi accettano.
+        assert!(CAMPIONI_DI_VOCE_PER_PEZZO <= CAMPIONI_IN_UN_PEZZO_AL_PIU);
     }
 
     #[test]

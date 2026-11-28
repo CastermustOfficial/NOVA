@@ -20,6 +20,8 @@
 //!
 //! - **Apre il microfono** finche' il filo e' teso ([`voce`], D455), e manda
 //!   al PC quello che sente: la frase di risveglio la riconosce il PC.
+//! - **Suona la voce di NOVA** che il PC gli manda (D457): chi parla al
+//!   dispositivo sente la risposta dal dispositivo.
 //!
 //! Le regole del canale stanno in `nova-portale`, e li' si provano; qui c'e'
 //! solo la colla con la finestra.
@@ -29,6 +31,7 @@ mod voce;
 use nova_portale::cliente::{self, Abbinamento, Collegamento};
 use nova_portale::invito::Invito;
 use nova_portale::saluto::NON_ABBINATO;
+use nova_portale::voce::{ARGOMENTO_SUONA, ARGOMENTO_ZITTA};
 use nova_proto::vista::{per_la_pagina, ARGOMENTI_DI_UNO_SCHERMO};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -222,9 +225,33 @@ async fn tieni_il_filo(app: AppHandle, t: Arc<Tablet>) {
                             t.clone(),
                             c,
                         ));
+                        // La bocca (D457): l'altoparlante si apre alla
+                        // prima voce che arriva, e si chiude col filo. Se
+                        // non si apre si riprova alla voce dopo.
+                        let mut altoparlante: Option<voce::Altoparlante> = None;
                         while let Some(evento) = eventi.recv().await {
-                            t.gira(&app, &evento.topic, &evento.dati);
+                            match evento.topic.as_str() {
+                                ARGOMENTO_SUONA => {
+                                    if altoparlante.is_none() {
+                                        altoparlante =
+                                            tokio::task::spawn_blocking(voce::altoparlante)
+                                                .await
+                                                .ok()
+                                                .and_then(Result::ok);
+                                    }
+                                    if let Some(a) = &altoparlante {
+                                        a.suona(&evento.dati);
+                                    }
+                                }
+                                ARGOMENTO_ZITTA => {
+                                    if let Some(a) = &altoparlante {
+                                        a.zitta();
+                                    }
+                                }
+                                _ => t.gira(&app, &evento.topic, &evento.dati),
+                            }
                         }
+                        drop(altoparlante);
                         microfono.abort();
                         t.di_il_microfono(&app, false, "");
                         *t.collegamento.lock().unwrap() = None;

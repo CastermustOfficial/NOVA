@@ -181,12 +181,18 @@ pub fn stato() -> Value {
         v["errore"] = json!(e);
     }
     let riga = |d: &Dispositivo, collegato: bool| {
+        // La voce (D455, D457): se il dispositivo sta mandando il suo
+        // microfono, quanto forte sente adesso, e se ha una bocca.
+        let orecchio = crate::orecchi::di(&d.id);
         json!({
             "id": d.id,
             "nome": d.nome,
             "abbinato_il": d.abbinato_il,
             "visto_il": d.visto_il,
             "collegato": collegato,
+            "ascolta": orecchio.is_some(),
+            "livello": orecchio.map_or(0.0, |o| o.livello()),
+            "parla": crate::bocche::di(&d.id).is_some_and(|b| b.aperta()),
         })
     };
     if dentro.acceso.is_none() {
@@ -214,6 +220,42 @@ pub fn stato() -> Value {
         }
     }
     v
+}
+
+/// Quanto dura al massimo la prova dell'altoparlante di un dispositivo.
+pub const PROVA_PIU_LUNGA_S: f64 = 5.0;
+
+/// La nota della prova dell'altoparlante: un la.
+const NOTA_DELLA_PROVA_HZ: f64 = 440.0;
+
+/// La prova dell'altoparlante di un dispositivo (D457): una nota, senza
+/// motore vocale, per sentire se la voce di NOVA da li' uscirebbe. Torna
+/// quanto dura. La chiede il pannello: come gli altri metodi del portale
+/// non e' una capacita'.
+pub async fn suona(id: &str, params: &Value) -> Result<Value, String> {
+    let bocca = crate::bocche::di(id)
+        .filter(|b| b.aperta())
+        .ok_or("questo dispositivo non e' collegato, o non ha ancora mandato il suo microfono")?;
+    let secondi = params
+        .get("secondi")
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0)
+        .clamp(0.1, PROVA_PIU_LUNGA_S);
+    let frequenza = nova_portale::voce::FREQUENZA_DELLA_VOCE as f64;
+    let quanti = (secondi * frequenza) as usize;
+    // Sale e scende in un ventesimo di secondo: una nota che parte e finisce
+    // di colpo fa uno schiocco.
+    let rampa = frequenza / 20.0;
+    let nota: Vec<f32> = (0..quanti)
+        .map(|n| {
+            let bordo = (n.min(quanti - 1 - n) as f64 / rampa).min(1.0);
+            ((n as f64 * NOTA_DELLA_PROVA_HZ * std::f64::consts::TAU / frequenza).sin()
+                * 0.4
+                * bordo) as f32
+        })
+        .collect();
+    let durata = bocca.suona_tutto(&nota).await?;
+    Ok(json!({ "suonata": true, "secondi": durata.as_secs_f64(), "nome": bocca.nome }))
 }
 
 /// Rilegge il pannello e accende o spegne il portale. Torna lo stato.

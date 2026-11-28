@@ -199,6 +199,9 @@ impl Server {
             "portale/stato" => Ok(crate::portale::stato()),
             "portale/applica" => Ok(crate::portale::applica(self).await),
             "portale/abbina" => crate::portale::abbina().map_err(|e| (codes::CAPABILITY_FAILED, e)),
+            "portale/suona" => crate::portale::suona(testo_di(&params, "id"), &params)
+                .await
+                .map_err(|e| (codes::CAPABILITY_FAILED, e)),
             "portale/dimentica" => crate::portale::dimentica(self, testo_di(&params, "id"))
                 .map_err(|e| (codes::CAPABILITY_FAILED, e)),
 
@@ -448,6 +451,9 @@ impl Server {
         let mut legato = Legame::Nessuno;
         // Questo collegamento ha mandato il microfono del suo dispositivo.
         let mut ha_un_orecchio = false;
+        // E allora e' anche la sua bocca (D457): la voce di NOVA per quel
+        // dispositivo si scrive su questo filo.
+        let mut bocca: Option<Arc<crate::bocche::Lontana>> = None;
 
         // inoltro degli eventi sottoscritti
         let bus_tx = tx.clone();
@@ -531,6 +537,9 @@ impl Server {
                     {
                         Ok(campioni) => {
                             ha_un_orecchio = true;
+                            if bocca.is_none() {
+                                bocca = Some(crate::bocche::apri(&o.id, &o.nome, tx.clone()));
+                            }
                             if let Some(nuovo) = crate::orecchi::arriva(&o.id, &o.nome, &campioni) {
                                 crate::caps_voce::ascolta_anche(self.ctx.bus.clone(), nuovo);
                             }
@@ -618,6 +627,11 @@ impl Server {
         // suo orecchio si chiude, e il ciclo che lo ascoltava finisce.
         if let (true, Some(o)) = (ha_un_orecchio, &ospite) {
             crate::orecchi::chiudi(&o.id);
+        }
+        // La bocca lascia andare il filo prima che lo si aspetti: se no chi
+        // la tiene ancora in mano terrebbe aperto il collegamento.
+        if let Some(b) = &bocca {
+            crate::bocche::chiudi(b);
         }
         drop(tx);
         guardia.abort();

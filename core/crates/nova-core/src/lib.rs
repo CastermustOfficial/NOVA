@@ -12,6 +12,7 @@
 //! seguire l'albero di accessibilita' (UIA / AX / AT-SPI), l'osservazione
 //! (ETW / EndpointSecurity / eBPF) e gli snapshot (VSS / APFS / overlayfs).
 
+pub mod bocche;
 pub mod bus;
 pub mod capability;
 pub mod caps;

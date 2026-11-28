@@ -587,8 +587,13 @@ pub enum Microfono {
     /// Il microfono del PC, per pezzo di nome; senza, il predefinito.
     DelPc(Option<String>),
     /// Il microfono di un dispositivo del portale: i suoi pezzi da 100 ms a
-    /// 16 kHz, cosi' come arrivano (`orecchi::Lontano::dal_vivo`).
-    Lontano(mpsc::Receiver<Vec<i16>>),
+    /// 16 kHz, cosi' come arrivano (`orecchi::Lontano::dal_vivo`), e la sua
+    /// bocca (D457): chi parla al dispositivo sente la risposta da li'. Senza
+    /// bocca la voce esce dal PC.
+    Lontano {
+        pezzi: mpsc::Receiver<Vec<i16>>,
+        bocca: Option<Arc<dyn Bocca>>,
+    },
 }
 
 /// Il microfono del PC aperto, o il compito che passa i pezzi di un
@@ -621,11 +626,17 @@ pub async fn conversa_davvero(
     aperta: &mut bool,
 ) -> Result<Chiusura> {
     let _aperta = Aperta::nuova();
-    let bocca: Arc<dyn Bocca> = Arc::new(
-        tokio::task::spawn_blocking(nova_voce::dal_vivo::altoparlante)
-            .await
-            .map_err(|e| anyhow!("{e}"))??,
-    );
+    let bocca: Arc<dyn Bocca> = match &da {
+        Microfono::Lontano {
+            bocca: Some(lontana),
+            ..
+        } => lontana.clone(),
+        _ => Arc::new(
+            tokio::task::spawn_blocking(nova_voce::dal_vivo::altoparlante)
+                .await
+                .map_err(|e| anyhow!("{e}"))??,
+        ),
+    };
     let (tx, rx) = mpsc::channel::<Vec<i16>>(64);
     let microfono = match da {
         Microfono::DelPc(nome) => {
@@ -654,7 +665,7 @@ pub async fn conversa_davvero(
                 .map_err(|e| anyhow!("{e}"))??,
             )
         }
-        Microfono::Lontano(mut pezzi) => {
+        Microfono::Lontano { mut pezzi, .. } => {
             // I pezzi di un dispositivo arrivano gia' a 16 kHz. Il guadagno
             // e' quello del microfono del PC; la pulizia no: RNNoise lavora a
             // 48 kHz, e su una voce salita da 16 non e' stato provato.

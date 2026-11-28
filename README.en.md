@@ -1076,10 +1076,10 @@ in the panel, under **Microphone clean-up**.
 A tablet can act as NOVA's screen, microphone and speaker, while the PC does
 the work (D448). There are the door on the PC and the tablet program
 (`core/tablet`, D449), which shows the orb and the chat and can be written
-to. Of the voice there is the ear (D455): the tablet's microphone reaches
-the PC, the wake phrase also works when said to the tablet, and the
-conversation belongs to the device that heard it first. For now the answer
-comes out of the PC: the tablet's speaker is in progress.
+to. Of the voice there are the ear (D455) and the mouth (D457): the
+tablet's microphone reaches the PC, the wake phrase also works when said to
+the tablet, the conversation belongs to the device that heard it first,
+and the answer comes out of its speaker.
 
 The tablet program is in Rust, with Tauri like the PC window, and is built
 for Android with the SDK and the NDK. This is the debug build, signed with

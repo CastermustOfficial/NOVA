@@ -926,3 +926,18 @@ pulisce il microfono del PC dal rumore (D446); quello del tablet no.
 sente di piu' di una cuffia. *Cosa costerebbe.* RNNoise lavora a 48 kHz e i
 pezzi arrivano a 16: o il tablet manda a 48 (tre volte i dati), o si prova
 se pulire una voce riportata a 48 funziona lo stesso.
+
+**La voce del tablet nel pannello.** *Cosa.* Nella scheda Portale, per ogni
+dispositivo: se ascolta, una barra di quanto sente, e un pulsante «Prova
+l'altoparlante» che suona la nota. Il demone lo sa gia' dire e fare
+(`portale/stato`, `portale/suona`, D457). *Perche'.* Oggi chi non sente il
+tablet non ha modo di capire se e' il volume, il microfono o la rete.
+*Cosa costerebbe.* Tre righe nella scheda e le loro traduzioni.
+
+**L'eco del tablet.** *Cosa.* Mentre NOVA parla dal tablet il suo
+microfono non conta, come sul PC con gli altoparlanti: per interromperla
+bisogna aspettare che finisca, o usare le cuffie. Si potrebbe togliere
+dalla voce del microfono quella dell'altoparlante. *Perche'.* Parlarle
+sopra e' il modo naturale di fermarla. *Cosa costerebbe.* La cancellazione
+dell'eco di Android esiste, ma `cpal` non la accende: andrebbe aperto il
+microfono in modo «comunicazione» dal lato Android, e provato.

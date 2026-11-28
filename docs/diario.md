@@ -12347,3 +12347,12 @@ gliel'ho detto subito. Mancava la libreria del C++, che il microfono su Android 
 porta dietro; costruendo non si vede, si vede al primo avvio. Corretto, e
 adesso c'e' un controllo che guarda dentro l'APK prima di installarlo
 (D456): su quello sbagliato elenca i venticinque simboli che mancavano.
+
+Gio prova da fuori casa e scrive: ascolta, ma l'audio non si sente. E'
+giusto cosi', gliel'avevo detto, ma e' anche la prova che l'orecchio
+funziona e che senza la bocca non serve: chi parla al tablet non sta
+davanti al PC. Fatta la sera stessa (D457). La voce di NOVA va al tablet
+sullo stesso filo, a pezzi, e il tablet la suona; quando la conversazione
+e' del tablet esce da li', quando e' chiusa torna al PC. C'e' anche una
+nota di prova, che serve a me: con nessuno in casa, la suono dal tablet e
+guardo dal suo microfono se si e' sentita.

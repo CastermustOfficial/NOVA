@@ -578,7 +578,7 @@ controlla("i pezzi hanno una forma sola, che i due capi leggono uguale",
           'pub const METODO_DEL_PEZZO: &str = "voce/pezzo";' in VOCE_PORTALE
           and "pub const FREQUENZA_DEL_MICROFONO: u32 = 16_000;" in VOCE_PORTALE
           and "pub const MS_DI_UN_PEZZO: u32 = 100;" in VOCE_PORTALE
-          and "use nova_portale::voce::{pezzo, Pezzi, METODO_DEL_PEZZO};" in VOCE_RS
+          and "filo.manda(METODO_DEL_PEZZO, pezzo(&p))" in VOCE_RS and "Pezzi::nuovo(" in VOCE_RS
           and "nova_portale::voce::leggi_il_pezzo(" in SERVER_RS)
 controlla("il microfono manda senza aspettare risposta, e se il filo cade si chiude da solo",
           "if !filo.manda(METODO_DEL_PEZZO, pezzo(&p)) && filo.e_chiuso() {" in VOCE_RS
@@ -586,9 +586,10 @@ controlla("il microfono manda senza aspettare risposta, e se il filo cade si chi
 filo = LIB[LIB.index("async fn tieni_il_filo("):LIB.index("/// Com'e' il filo col PC, per la pagina che si apre.")]
 controlla("si apre a filo teso e si chiude a filo caduto",
           re.search(r"let microfono = tauri::async_runtime::spawn\(tieni_il_microfono\(\s*app\.clone\(\),\s*"
-                    r"t\.clone\(\),\s*c,\s*\)\);\s*while let Some\(evento\) = eventi\.recv\(\)\.await \{[^}]*\}\s*"
-                    r"microfono\.abort\(\);", filo) is not None
-          and filo.count("tieni_il_microfono(") == 1)
+                    r"t\.clone\(\),\s*c,\s*\)\);", filo) is not None
+          and filo.index("tieni_il_microfono(") < filo.index("while let Some(evento) = eventi.recv().await {")
+          < filo.index("microfono.abort();")
+          and filo.count("tieni_il_microfono(") == 1 and filo.count("microfono.abort();") == 1)
 tiene = LIB[LIB.index("async fn tieni_il_microfono("):LIB.index("/// Tiene il filo col PC, per sempre.")]
 controlla("se non si apre lo dice alla pagina e riprova, senza riaprire il programma",
           "const RIPROVA_IL_MICROFONO: Duration = Duration::from_secs(5);" in LIB
@@ -625,7 +626,8 @@ controlla("spento il risveglio, non ascolta nemmeno l'orecchio lontano",
                     r"\|\| !crate::caps_voce::risveglio_richiesto\(\)", ciclo) is not None
           and "s.fermato.store(true, Ordering::SeqCst);" in RISVEGLIO_RS)
 controlla("dal tablet parte anche la conversazione dal vivo",
-          "Orecchio::Lontano(o) => crate::live::Microfono::Lontano(o.dal_vivo())," in RISVEGLIO_RS)
+          re.search(r"Orecchio::Lontano\(o\) => crate::live::Microfono::Lontano \{\s*pezzi: o\.dal_vivo\(\),",
+                    RISVEGLIO_RS) is not None)
 
 print("\n16. il programma col microfono si carica (D456)")
 # Il 28 novembre l'APK del D455 si costruiva, si installava, e all'avvio non
@@ -660,6 +662,56 @@ else:
 for nome in ("README.md", "README.en.md"):
     controlla(f"  {nome} lo dice a chi costruisce",
               "core/tablet/controlla_apk.sh" in (RADICE / nome).read_text(encoding="utf-8"))
+
+print("\n17. la bocca: la voce di NOVA esce dal tablet (D457)")
+# Il 28 novembre Gio, provato l'orecchio: «credo ascolti, ma l'audio non si
+# sente». La risposta usciva dal PC. Adesso esce dal dispositivo che ha la
+# conversazione.
+VOCE_RS = (TABLET / "src" / "voce.rs").read_text(encoding="utf-8")
+LIB = (TABLET / "src" / "lib.rs").read_text(encoding="utf-8")
+VOCE_PORTALE = (CRATES / "nova-portale" / "src" / "voce.rs").read_text(encoding="utf-8")
+SERVER_RS = (CRATES / "nova-core" / "src" / "server.rs").read_text(encoding="utf-8")
+BOCCHE_RS = (CRATES / "nova-core" / "src" / "bocche.rs").read_text(encoding="utf-8")
+CAPS_VOCE = (CRATES / "nova-core" / "src" / "caps_voce.rs").read_text(encoding="utf-8")
+RISVEGLIO_RS = (CRATES / "nova-core" / "src" / "risveglio.rs").read_text(encoding="utf-8")
+LIVE_RS = (CRATES / "nova-core" / "src" / "live.rs").read_text(encoding="utf-8")
+controlla("la voce verso il dispositivo ha i suoi due argomenti e la sua frequenza",
+          'pub const ARGOMENTO_SUONA: &str = "voce.suona";' in VOCE_PORTALE
+          and 'pub const ARGOMENTO_ZITTA: &str = "voce.zitta";' in VOCE_PORTALE
+          and "pub const FREQUENZA_DELLA_VOCE: u32 = 24_000;" in VOCE_PORTALE)
+controlla("viaggia come un evento scritto solo sul filo del dispositivo, non sul bus",
+          'Response::notification("event", json!({ "topic": argomento, "data": dati }))' in BOCCHE_RS
+          and "bus.emit" not in BOCCHE_RS and "ARGOMENTO_SUONA" not in CAPS_VOCE + SERVER_RS + RISVEGLIO_RS)
+ciclo_filo = LIB[LIB.index("async fn tieni_il_filo("):LIB.index("/// Com'e' il filo col PC, per la pagina che si apre.")]
+controlla("il programma suona la voce che arriva e tace quando gli si dice, senza passarla alla pagina",
+          re.search(r"ARGOMENTO_SUONA => \{.*?a\.suona\(&evento\.dati\);.*?ARGOMENTO_ZITTA => \{.*?a\.zitta\(\);"
+                    r".*?_ => t\.gira\(&app, &evento\.topic, &evento\.dati\),", ciclo_filo, re.S) is not None)
+controlla("l'altoparlante si apre alla prima voce e si chiude col filo",
+          "let mut altoparlante: Option<voce::Altoparlante> = None;" in ciclo_filo
+          and "tokio::task::spawn_blocking(voce::altoparlante)" in ciclo_filo
+          and "drop(altoparlante);" in ciclo_filo)
+controlla("la voce si porta alla frequenza dell'altoparlante, e zitto butta la coda",
+          "Ricampiona::nuovo(FREQUENZA_DELLA_VOCE, frequenza)" in VOCE_RS
+          and "self.coda.lock().unwrap().clear();" in VOCE_RS
+          and "pop_front().unwrap_or(0.0)" in VOCE_RS)
+controlla("sul PC la bocca nasce con l'orecchio, sullo stesso filo, e lo lascia prima che si chiuda",
+          "bocca = Some(crate::bocche::apri(&o.id, &o.nome, tx.clone()));" in SERVER_RS
+          and SERVER_RS.index("crate::bocche::chiudi(b);") < SERVER_RS.index("let _ = scrittura.await;"))
+controlla("chi parla al tablet dal vivo sente la risposta dal tablet",
+          re.search(r"Orecchio::Lontano\(o\) => crate::live::Microfono::Lontano \{\s*pezzi: o\.dal_vivo\(\),\s*"
+                    r"bocca: crate::bocche::di\(&o\.id\)", RISVEGLIO_RS) is not None
+          and re.search(r"Microfono::Lontano \{\s*bocca: Some\(lontana\),\s*\.\.\s*\} => lontana\.clone\(\),",
+                        LIVE_RS) is not None)
+controlla("e le frasi dette con la voce del PC escono da li' finche' la conversazione e' aperta",
+          "let lontana = bocca_della_conversazione();" in CAPS_VOCE
+          and "if crate::risveglio::fase() != crate::risveglio::SVEGLIA {" in CAPS_VOCE
+          and CAPS_VOCE.count("dal_dispositivo(bocca, campioni).await") == 2)
+controlla("se il tablet se ne va a meta', la frase esce dal PC",
+          re.search(r"Err\(perche\) => \{.*?nova_voce::riproduci\(&campioni, nova_voce::FREQUENZA\)",
+                    CAPS_VOCE, re.S) is not None)
+controlla("la prova dell'altoparlante la chiede il pannello: non e' una capacita'",
+          '"portale/suona" => crate::portale::suona(' in SERVER_RS
+          and "portale.suona" not in CAPS_VOCE)
 
 print(f"\n{passati} passati, {len(falliti)} falliti")
 for x in falliti:

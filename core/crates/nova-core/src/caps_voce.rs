@@ -414,6 +414,49 @@ fn quota_finita() -> &'static std::sync::atomic::AtomicBool {
     &Q
 }
 
+/// Da dove deve uscire la voce adesso (D457): dal dispositivo che ha la
+/// conversazione, finche' e' aperta; se no dagli altoparlanti del PC. Chi ha
+/// chiamato NOVA dal tablet, in un'altra stanza, la risposta la sente li'.
+/// A conversazione chiusa la voce torna al PC: quello che NOVA dice di sua
+/// iniziativa, o in risposta a chi scrive, non insegue l'ultimo che ha
+/// parlato.
+pub(crate) fn bocca_della_conversazione() -> Option<Arc<crate::bocche::Lontana>> {
+    if crate::risveglio::fase() != crate::risveglio::SVEGLIA {
+        return None;
+    }
+    let chi = crate::risveglio::padrone();
+    if chi == crate::risveglio::IL_PC {
+        return None;
+    }
+    crate::bocche::di(&chi).filter(|b| b.aperta())
+}
+
+/// Dei campioni a 24 kHz dalla bocca di un dispositivo: torna quando ha
+/// finito di suonarli, come `parla` fa con gli altoparlanti del PC, perche'
+/// fino ad allora gli orecchi restano chiusi. Se il dispositivo se n'e'
+/// andato, la frase esce dal PC: chi l'ha chiesta non resta senza risposta.
+async fn dal_dispositivo(bocca: &crate::bocche::Lontana, campioni: Vec<f32>) -> Result<f32> {
+    if campioni.is_empty() {
+        return Ok(0.0);
+    }
+    match bocca.suona_tutto(&campioni).await {
+        Ok(durata) => {
+            tokio::time::sleep(durata + crate::bocche::RITARDO_DEL_FILO).await;
+            Ok(durata.as_secs_f32())
+        }
+        Err(perche) => {
+            tracing::warn!(perche = %perche, "la voce torna agli altoparlanti del PC");
+            let durata = campioni.len() as f32 / nova_voce::FREQUENZA as f32;
+            tokio::task::spawn_blocking(move || {
+                nova_voce::riproduci(&campioni, nova_voce::FREQUENZA)
+            })
+            .await
+            .map_err(|e| anyhow!("{e}"))??;
+            Ok(durata)
+        }
+    }
+}
+
 /// Testo -> altoparlanti, col motore scelto e il ripiego se non ce la fa.
 ///
 /// Ritorna quanto e' durato e chi ha parlato.
@@ -424,6 +467,7 @@ async fn pronuncia(
 ) -> Result<(f32, &'static str)> {
     let scelta = scelta_voce();
     let ordinato = std::sync::atomic::Ordering::SeqCst;
+    let lontana = bocca_della_conversazione();
 
     if scelta.elevenlabs && !quota_finita().load(ordinato) {
         let cliente = nova_voce::ElevenLabs::nuovo(
@@ -433,9 +477,20 @@ async fn pronuncia(
         );
         if cliente.utilizzabile() {
             let da_dire = testo.to_string();
-            let esito = tokio::task::spawn_blocking(move || cliente.parla(&da_dire))
-                .await
-                .map_err(|e| anyhow!("{e}"))?;
+            let esito = match &lontana {
+                None => tokio::task::spawn_blocking(move || cliente.parla(&da_dire))
+                    .await
+                    .map_err(|e| anyhow!("{e}"))?,
+                Some(bocca) => {
+                    match tokio::task::spawn_blocking(move || cliente.campioni(&da_dire))
+                        .await
+                        .map_err(|e| anyhow!("{e}"))?
+                    {
+                        Ok(campioni) => dal_dispositivo(bocca, campioni).await,
+                        Err(e) => Err(e),
+                    }
+                }
+            };
             match esito {
                 Ok(durata) => return Ok((durata, "elevenlabs")),
                 Err(e) => {
@@ -475,9 +530,17 @@ async fn pronuncia(
     let voce = apri(&nome).await?;
     *motore().ultimo_uso.lock().await = Some(std::time::Instant::now());
     let da_dire = testo.to_string();
-    let durata = tokio::task::spawn_blocking(move || voce.parla(&da_dire))
-        .await
-        .map_err(|e| anyhow!("{e}"))??;
+    let durata = match &lontana {
+        None => tokio::task::spawn_blocking(move || voce.parla(&da_dire))
+            .await
+            .map_err(|e| anyhow!("{e}"))??,
+        Some(bocca) => {
+            let campioni = tokio::task::spawn_blocking(move || voce.campioni(&da_dire))
+                .await
+                .map_err(|e| anyhow!("{e}"))??;
+            dal_dispositivo(bocca, campioni).await?
+        }
+    };
     *motore().ultimo_uso.lock().await = Some(std::time::Instant::now());
     Ok((durata, "locale"))
 }
