@@ -570,6 +570,154 @@ async fn una_conversazione_intera_contro_il_server_finto() {
     .to_string();
     assert!(!aperta && errore.contains("non si collega"), "{errore}");
     assert!(!errore.contains(CHIAVE), "{errore}");
+
+    // --- sesta parte: il modello chiude mentre NOVA lavora ancora (D459) ---
+    // Il 29 novembre, dal tablet: una ricerca in corso, il modello chiama
+    // «chiudi», la conversazione si chiude, e la risposta arriva un minuto e
+    // mezzo dopo a nessuno. Adesso la chiusura aspetta la risposta e lascia
+    // che il modello la dica; e intanto, ogni tanto, un segnale dice a chi
+    // aspetta che NOVA sta lavorando.
+    let ascolto = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let porta = ascolto.local_addr().unwrap().port();
+    std::env::set_var(
+        "NOVA_LIVE_INDIRIZZO",
+        format!("ws://127.0.0.1:{porta}/live"),
+    );
+    let visto = Arc::new(Mutex::new(Visto::default()));
+    let visto_dal_server = visto.clone();
+    // Quando il server ha visto chiudersi il collegamento.
+    let chiuso_alle = Arc::new(Mutex::new(None::<std::time::Instant>));
+    let chiuso_dal_server = chiuso_alle.clone();
+    let server = tokio::spawn(async move {
+        let visto = visto_dal_server;
+        let mut ws = accetta(&ascolto, &visto).await;
+        prossimo(&mut ws, &visto).await;
+        manda(&mut ws, json!({ "setupComplete": {} })).await;
+        prossimo(&mut ws, &visto).await;
+        // L'utente chiede una cosa lunga, e subito dopo il modello chiude.
+        manda(&mut ws, json!({ "toolCall": { "functionCalls": [
+            { "id": "lunga", "name": "chiedi_a_nova", "args": { "richiesta": "Cerca i box in affitto vicino a casa." } }
+        ] } })).await;
+        manda(
+            &mut ws,
+            json!({ "toolCall": { "functionCalls": [
+            { "id": "ciao", "name": "chiudi_conversazione", "args": { "come": "fine" } }
+        ] } }),
+        )
+        .await;
+        // Le due risposte, nell'ordine in cui arrivano: prima quella a
+        // «chiudi», e solo dopo, quando NOVA ha finito, quella alla richiesta.
+        for _ in 0..2 {
+            let r = prossimo(&mut ws, &visto).await;
+            visto.lock().unwrap().risposte.push(r);
+        }
+        // Il modello racconta la risposta: due pezzi di voce, e il turno.
+        manda(&mut ws, voce()).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        manda(&mut ws, voce()).await;
+        manda(
+            &mut ws,
+            json!({ "serverContent": { "turnComplete": true } }),
+        )
+        .await;
+        while let Ok(Some(Ok(m))) = tokio::time::timeout(Duration::from_secs(20), ws.next()).await {
+            if matches!(m, Message::Close(_)) {
+                break;
+            }
+        }
+        *chiuso_dal_server.lock().unwrap() = Some(std::time::Instant::now());
+    });
+    let bus = Bus::new();
+    let mut eventi = bus.subscribe();
+    let bocca = Arc::new(BoccaFinta::default());
+    let mani = Arc::new(ManiLente::default());
+    let partenza = std::time::Instant::now();
+    let mut aperta = false;
+    let esito = tokio::time::timeout(
+        Duration::from_secs(40),
+        conversa(
+            &le_scelte(),
+            microfono(),
+            bocca.clone(),
+            mani.clone(),
+            bus.clone(),
+            Some("cercami un box".into()),
+            false,
+            &mut aperta,
+        ),
+    )
+    .await
+    .expect("la conversazione non finisce");
+    server.await.unwrap();
+    assert_eq!(
+        esito.unwrap(),
+        Chiusura::Fine,
+        "chiude come aveva chiesto il modello"
+    );
+    let durata = partenza.elapsed();
+    assert!(
+        durata >= ManiLente::QUANTO + Duration::from_millis(1500),
+        "ha aspettato NOVA e la voce che la racconta: {durata:?}"
+    );
+    let risposte = visto.lock().unwrap().risposte.clone();
+    let di_chi = |r: &Value| r["toolResponse"]["functionResponses"][0]["id"].clone();
+    assert_eq!(di_chi(&risposte[0]), "ciao");
+    assert_eq!(
+        di_chi(&risposte[1]),
+        "lunga",
+        "la risposta di NOVA e' arrivata al modello"
+    );
+    assert_eq!(
+        risposte[1]["toolResponse"]["functionResponses"][0]["response"]["risposta"],
+        "Ho trovato tre box."
+    );
+    // Il segnale d'attesa e' passato dalla bocca, insieme ai due pezzi di voce.
+    let segnale = nova_live::segnale_d_attesa().len();
+    let suonati = bocca.campioni.load(Ordering::SeqCst);
+    assert_eq!(
+        suonati,
+        segnale + 2 * 2400,
+        "un segnale e due pezzi di voce"
+    );
+    // E il conto della conversazione lo dice, senza una parola di cio' che
+    // si e' detto.
+    let mut conto = None;
+    while let Ok(e) = eventi.try_recv() {
+        if e.topic == "voce.live.finita" {
+            conto = Some(e.data);
+        }
+    }
+    let conto = conto.expect("la conversazione finita lascia il suo conto");
+    assert_eq!(conto["come"], "fine");
+    assert_eq!(conto["chiusa_da"], "modello");
+    assert_eq!(
+        (conto["richieste"].as_u64(), conto["risposte"].as_u64()),
+        (Some(1), Some(1))
+    );
+    assert_eq!(conto["in_corso_alla_fine"], 0);
+    assert_eq!(conto["segnali_d_attesa"], 1);
+    assert_eq!(conto["turni"], 1);
+    assert!(conto.get("richiesta").is_none() && !conto.to_string().contains("box"));
+}
+
+/// NOVA che ci mette un po': sei secondi, abbastanza per un segnale
+/// d'attesa (il primo parte dopo quattro) e non per due.
+#[derive(Default)]
+struct ManiLente;
+
+impl ManiLente {
+    const QUANTO: Duration = Duration::from_secs(6);
+}
+
+#[async_trait]
+impl Mani for ManiLente {
+    async fn chiedi(&self, _richiesta: &str) -> Result<String, String> {
+        tokio::time::sleep(Self::QUANTO).await;
+        Ok("Ho trovato tre box.".into())
+    }
+    fn ferma(&self) -> usize {
+        0
+    }
 }
 
 /// Con «solo sul PC» acceso non si apre niente: la voce non esce.

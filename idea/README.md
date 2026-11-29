@@ -943,3 +943,19 @@ Parlarle sopra e' il modo naturale di fermarla. *Cosa costerebbe.* La
 cancellazione dell'eco di Android esiste, ma `cpal` non la accende: va
 aperto l'audio in modo «comunicazione» dal lato Android (con Oboe, che nel
 programma c'e' gia'), e provato con una voce vera.
+
+**Un tablet che sente la stanza.** *Cosa.* Il microfono del tablet prende
+tutte le voci della stanza, e il guadagno le porta al livello di chi parla
+vicino: la conversazione dal vivo le sente tutte. Il 29 novembre e' la
+causa piu' probabile di una conversazione chiusa a meta' (D459). Si puo'
+limitare il guadagno per l'orecchio lontano, o mandare al modello solo chi
+parla abbastanza forte da essere davanti al tablet. *Perche'.* Una cosa in
+salotto sente la televisione. *Cosa costerebbe.* Una soglia da tarare con
+voci vere, col rischio opposto: non sentire chi parla da tre metri.
+
+**La risposta arrivata tardi.** *Cosa.* Se la conversazione dal vivo
+finisce per un errore con una richiesta a NOVA in corso, la risposta
+arriva e non la dice nessuno (il registro lo scrive, D459). Potrebbe dirla
+la voce del PC, o restare scritta nella chat. *Perche'.* Chi ha chiesto ha
+aspettato per niente. *Cosa costerebbe.* Decidere da dove esce una voce
+quando la conversazione non c'e' piu'.

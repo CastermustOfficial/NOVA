@@ -60,7 +60,8 @@ Quando una voce si chiude la si sposta qui, con la data e il commit.
 - 09/10/2026: i Dot si accendono solo dove conviene: un interruttore nel pannello, di serie deciso da NOVA (D389, `eb0479a`).
 - 09/10/2026: i Dot parlano fra loro: ogni Dot puo' avere un capo, il capo aspetta e riprende, la posta si legge al compito dopo, i gruppi li fa Nova (D388, `48e72ab`).
 - 08/10/2026: Nova chiama i Dot: affida senza chiedere, fa nascere un Dot solo su richiesta, e la consegna arriva in chat e a voce (D387, `7e9b8f0`).
-- 29/11/2026: mentre NOVA parla dal tablet il microfono del tablet non conta: non si sente piu' e non si risponde da sola (D458; il commit si scrive nel prossimo).
+- 29/11/2026: la conversazione dal vivo lascia il suo conto nel registro (senza le parole), aspetta la risposta di NOVA prima di chiudere, e mentre aspetta si fa sentire con due note (D459; il commit si scrive nel prossimo).
+- 29/11/2026: mentre NOVA parla dal tablet il microfono del tablet non conta: non si sente piu' e non si risponde da sola (D458, `8bbdcd0`).
 - 28/11/2026: la bocca: la voce di NOVA esce dal dispositivo che ha la conversazione, dal vivo e con la voce del PC, e c'e' la prova dell'altoparlante (D457, `26e3193`).
 - 28/11/2026: il programma del tablet col microfono si carica (mancava la libreria del C++), e un APK si controlla prima di installarlo (D456, `1080fcc`).
 - 28/11/2026: l'orecchio: il microfono del tablet arriva al PC, la frase di risveglio si cerca anche li', e la conversazione e' di chi ha sentito per primo (D455, `f8b101e`).

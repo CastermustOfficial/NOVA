@@ -120,7 +120,10 @@ pub fn istruzioni(lingua: &str) -> String {
          quando arriva la risposta, raccontala in breve. Non inventare quello che non sai del PC \
          o della vita dell'utente: chiedilo a NOVA. Quando l'utente saluta o dice che ha finito, \
          chiama {CHIUDI} con «fine»; se dice di aspettare o che ti richiamera', con «pausa». Se \
-         l'utente ti chiede di fermare quello che NOVA sta facendo, chiama {FERMA}.",
+         l'utente ti chiede di fermare quello che NOVA sta facendo, chiama {FERMA}. Nella stanza \
+         possono esserci altre persone o una televisione: a voci che non parlano con te non \
+         rispondere, e non prenderle per un saluto. Mentre aspetti una risposta di NOVA non \
+         chiudere la conversazione, a meno che l'utente non lo chieda a te in modo chiaro.",
         nome_lingua(lingua),
     )
 }
@@ -507,6 +510,34 @@ pub fn richiesta(argomenti: &Value) -> Option<String> {
         .map(str::to_string)
 }
 
+/// Il segnale d'attesa (D459): due note piano, mezzo secondo in tutto, a
+/// [`FREQUENZA_USCITA`]. Si suona ogni tanto mentre NOVA lavora a una
+/// richiesta e nessuno parla: chi aspetta a voce, lontano dallo schermo,
+/// sente che la conversazione e' viva. Piano apposta: e' un segno, non una
+/// suoneria.
+pub fn segnale_d_attesa() -> Vec<i16> {
+    const NOTE_HZ: [f64; 2] = [587.33, 783.99]; // un re e un sol
+    const DURATA_S: f64 = 0.18;
+    const PAUSA_S: f64 = 0.07;
+    const FORZA: f64 = 0.10;
+    let f = FREQUENZA_USCITA as f64;
+    let lunga = (DURATA_S * f) as usize;
+    // Ogni nota sale e scende in tre centesimi di secondo: senza, schiocca.
+    let rampa = 0.03 * f;
+    let mut fuori = Vec::with_capacity(2 * lunga + (PAUSA_S * f) as usize);
+    for (k, hz) in NOTE_HZ.iter().enumerate() {
+        if k > 0 {
+            fuori.extend(std::iter::repeat(0i16).take((PAUSA_S * f) as usize));
+        }
+        for n in 0..lunga {
+            let bordo = (n.min(lunga - 1 - n) as f64 / rampa).min(1.0);
+            let c = (n as f64 * hz * std::f64::consts::TAU / f).sin() * FORZA * bordo;
+            fuori.push((c * 32767.0) as i16);
+        }
+    }
+    fuori
+}
+
 /// Se il microfono va mandato adesso.
 ///
 /// Con l'altoparlante il microfono sente la voce di NOVA, e il server la
@@ -782,6 +813,37 @@ mod prove {
         assert_eq!(guadagno(0.9), 1.0, "una voce forte non si abbassa");
         assert_eq!(guadagno(0.0), 1.0);
         assert_eq!(guadagno(f32::NAN), 1.0);
+    }
+
+    /// D459: due note piano, mezzo secondo, senza schiocchi.
+    #[test]
+    fn il_segnale_d_attesa_e_corto_e_piano() {
+        let s = segnale_d_attesa();
+        let secondi = s.len() as f64 / FREQUENZA_USCITA as f64;
+        assert!((0.40..0.50).contains(&secondi), "{secondi} s");
+        let picco = s.iter().map(|c| c.unsigned_abs()).max().unwrap();
+        assert!(
+            (2500..=3300).contains(&picco),
+            "un decimo della scala: {picco}"
+        );
+        // Parte e finisce da zero, e fra le due note c'e' silenzio.
+        assert_eq!((s[0], *s.last().unwrap()), (0, 0));
+        let in_mezzo = &s
+            [(0.19 * FREQUENZA_USCITA as f64) as usize..(0.24 * FREQUENZA_USCITA as f64) as usize];
+        assert!(in_mezzo.iter().all(|c| *c == 0));
+        // La seconda nota e' piu' alta della prima: sale.
+        let salite = |v: &[i16]| v.windows(2).filter(|w| w[0] < 0 && w[1] >= 0).count();
+        let meta = s.len() / 2;
+        assert!(salite(&s[meta..]) > salite(&s[..meta]));
+    }
+
+    #[test]
+    fn le_istruzioni_dicono_di_non_chiudere_mentre_nova_lavora() {
+        for lingua in ["it", "en"] {
+            let t = istruzioni(lingua);
+            assert!(t.contains("Mentre aspetti una risposta di NOVA non chiudere la conversazione"));
+            assert!(t.contains("a voci che non parlano con te non rispondere"));
+        }
     }
 
     #[test]

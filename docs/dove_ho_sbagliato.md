@@ -3492,3 +3492,23 @@ per quello che implica per i pezzi accanto. Un microfono che sente
 l'altoparlante e' una buona notizia per la prova e una cattiva per la
 conversazione. E quando una regola dipende da un'impostazione, si guarda
 com'e' impostata da chi la usera', non com'e' di serie.
+
+## Una conversazione di otto minuti con due righe di registro
+
+Quando Gio ha detto che NOVA dal tablet «e' rimasta bloccata», sono andato
+a leggere il registro del demone. Della conversazione c'erano due righe: il
+risveglio e «finita, chiusura=Fine». In mezzo, otto minuti e sette
+richieste al cervello di cui non restava niente, se non le righe di un
+altro pezzo (la memoria) da cui ho dedotto quante erano. Il registro della
+voce l'avevo pensato per non scrivere mai quello che si dice in casa, che
+e' giusto; ma avevo tolto insieme alle parole anche i fatti: chi ha chiuso,
+quando, con cosa in corso. Ho potuto dire a Gio cosa era successo, non
+perche'.
+
+Corretto col D459: la conversazione lascia il suo conto, senza le parole.
+
+La regola: non scrivere quello che si dice non vuol dire non scrivere
+niente. Di ogni cosa che puo' andare storta a voce resta nel registro chi
+ha deciso, quando, e in che stato era il resto: i numeri, mai il testo. E
+un registro si prova leggendolo dopo un guasto finto, prima che arrivi
+quello vero.

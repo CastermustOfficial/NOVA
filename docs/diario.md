@@ -12372,3 +12372,18 @@ passo. Stanotte la cosa piu' corta, sul PC (D458): mentre NOVA parla dal
 tablet il microfono del tablet non conta, e nemmeno per mezzo secondo
 dopo. Il mezzo secondo l'ho misurato, dopo che Gio ha alzato il volume
 apposta: una nota ci mette 0,37 secondi a tornare.
+
+Nel pomeriggio Gio la usa davvero, dal tablet: cerca un box in affitto.
+NOVA gli risponde con i prezzi della zona, gli chiede la via, lui
+risponde, e poi silenzio; nella chat, «conversazione chiusa». Dice che e'
+rimasta bloccata. Dal registro non era bloccata: stava cercando, per la
+settima volta in otto minuti, e la ricerca e' finita un minuto e mezzo
+dopo che il modello vocale aveva chiuso la conversazione. Quella risposta
+non l'ha sentita nessuno.
+
+Perche' abbia chiuso non lo so, e questo e' il primo difetto: il registro
+aveva l'inizio e la fine. Adesso la conversazione lascia il suo conto,
+senza le parole (D459). Il secondo: chiudere con un lavoro in corso
+buttava via la risposta; adesso la chiusura aspetta. Il terzo: due minuti
+di attesa muta, da un tablet, sono un blocco anche quando non lo sono;
+adesso ogni tanto si sentono due note piano.

@@ -44,6 +44,43 @@ pub const INATTIVITA: Duration = Duration::from_secs(60);
 /// Chiesta la chiusura, quanto si lascia finire il saluto.
 const CODA_DEL_SALUTO: Duration = Duration::from_millis(1500);
 
+/// Quanto si aspetta la risposta di NOVA quando il modello ha chiesto di
+/// chiudere con una richiesta ancora in corso (D459): cinque minuti. Oltre,
+/// si chiude comunque.
+pub const ATTESA_DI_NOVA_ALLA_CHIUSURA: Duration = Duration::from_secs(300);
+
+/// Consegnata al modello la risposta di NOVA, quanto gli si lascia per
+/// cominciare a dirla prima di chiudere, se aveva chiesto di chiudere.
+const ATTESA_CHE_LA_DICA: Duration = Duration::from_secs(10);
+
+/// Dopo quanto di attesa muta parte il primo segnale, e ogni quanto si
+/// ripete (D459): chi aspetta a voce, lontano dallo schermo, deve sentire che
+/// NOVA sta lavorando.
+pub const PRIMO_SEGNALE_D_ATTESA: Duration = Duration::from_secs(4);
+pub const OGNI_SEGNALE_D_ATTESA: Duration = Duration::from_secs(8);
+
+/// Il conto di una conversazione dal vivo (D459): quanto e' durata, quanti
+/// turni, quante richieste a NOVA, chi l'ha chiusa. Niente di quello che si
+/// e' detto. Finisce nel registro e nell'evento `voce.live.finita`.
+///
+/// Il 29 novembre una conversazione dal tablet si e' chiusa con una ricerca
+/// in corso, e dal registro non si capiva ne' chi l'avesse chiusa ne' cosa
+/// stesse aspettando: c'erano solo l'inizio e la fine.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Conto {
+    pub turni: u32,
+    pub richieste: u32,
+    pub risposte: u32,
+    pub interruzioni: u32,
+    pub segnali_d_attesa: u32,
+    /// Le richieste a NOVA ancora in corso quando la conversazione e' finita:
+    /// la loro risposta non l'ha detta nessuno.
+    pub in_corso_alla_fine: usize,
+    /// «modello» (ha chiamato la funzione che chiude), «silenzio» (un minuto
+    /// senza che nessuno parli), o vuoto se e' finita per un errore.
+    pub chiusa_da: &'static str,
+}
+
 /// Quante volte si riprova un collegamento caduto, con la maniglia.
 const RIPRESE_MASSIME: u32 = 3;
 
@@ -234,6 +271,66 @@ fn orb(bus: &Bus, stato: &str) {
 /// se un errore e' arrivato prima di cominciare o a conversazione avviata.
 pub async fn conversa(
     s: &Scelte,
+    microfono: mpsc::Receiver<Vec<i16>>,
+    bocca: Arc<dyn Bocca>,
+    mani: Arc<dyn Mani>,
+    bus: Bus,
+    primo: Option<String>,
+    riprende: bool,
+    aperta: &mut bool,
+) -> Result<Chiusura> {
+    let inizio = Instant::now();
+    let mut conto = Conto::default();
+    let esito = conversa_dentro(
+        s,
+        microfono,
+        bocca,
+        mani,
+        bus.clone(),
+        primo,
+        riprende,
+        aperta,
+        &mut conto,
+    )
+    .await;
+    let come = match &esito {
+        Ok(Chiusura::Fine) => "fine",
+        Ok(Chiusura::Pausa) => "pausa",
+        Err(_) => "errore",
+    };
+    let durata_s = inizio.elapsed().as_secs();
+    tracing::info!(
+        come,
+        chiusa_da = conto.chiusa_da,
+        durata_s,
+        turni = conto.turni,
+        richieste = conto.richieste,
+        risposte = conto.risposte,
+        interruzioni = conto.interruzioni,
+        in_corso = conto.in_corso_alla_fine,
+        "dal vivo: finita"
+    );
+    bus.emit(
+        "voce.live.finita",
+        json!({
+            "come": come,
+            "chiusa_da": conto.chiusa_da,
+            "durata_s": durata_s,
+            "turni": conto.turni,
+            "richieste": conto.richieste,
+            "risposte": conto.risposte,
+            "interruzioni": conto.interruzioni,
+            "segnali_d_attesa": conto.segnali_d_attesa,
+            "in_corso_alla_fine": conto.in_corso_alla_fine,
+        }),
+    );
+    esito
+}
+
+/// La conversazione vera e propria; [`conversa`] ci mette intorno il conto.
+#[allow(clippy::too_many_arguments)]
+async fn conversa_dentro(
+    s: &Scelte,
     mut microfono: mpsc::Receiver<Vec<i16>>,
     bocca: Arc<dyn Bocca>,
     mani: Arc<dyn Mani>,
@@ -241,6 +338,7 @@ pub async fn conversa(
     primo: Option<String>,
     riprende: bool,
     aperta: &mut bool,
+    conto: &mut Conto,
 ) -> Result<Chiusura> {
     si_puo(s).map_err(|e| anyhow!(e))?;
     let (risultati_tx, mut risultati_rx) = mpsc::unbounded_channel::<Risultato>();
@@ -265,6 +363,16 @@ pub async fn conversa(
     let mut sentito = String::new();
     let mut detto = String::new();
     let mut parla = false;
+    // Per il conto e per l'attesa (D459): quando e' partita ogni richiesta a
+    // NOVA, l'ultima volta che si e' sentito qualcuno, quando e' stata
+    // consegnata al modello l'ultima risposta, e fino a quando suona il
+    // segnale d'attesa.
+    let mut partite: Vec<(String, Instant)> = Vec::new();
+    let mut ultimo_sentito: Option<Instant> = None;
+    let mut consegnata: Option<Instant> = None;
+    let mut attesa_da: Option<Instant> = None;
+    let mut ultimo_segnale: Option<Instant> = None;
+    let mut segnale_fino: Option<Instant> = None;
 
     'collegamenti: loop {
         let (ws, _) = tokio::time::timeout(
@@ -395,14 +503,24 @@ pub async fn conversa(
                             }
                             DalServer::Interrotto => {
                                 bocca.zitta();
+                                conto.interruzioni += 1;
+                                tracing::info!(in_corso = in_corso.len(), "dal vivo: interrotta");
                                 bus.emit("voce.live.interrotta", json!({}));
                             }
                             DalServer::Sentito(t) => {
                                 sentito.push_str(&t);
                                 ultimo_attivo = Instant::now();
+                                ultimo_sentito = Some(Instant::now());
                             }
                             DalServer::Detto(t) => detto.push_str(&t),
                             DalServer::TurnoFinito => {
+                                conto.turni += 1;
+                                tracing::info!(
+                                    sentiti = sentito.trim().chars().count(),
+                                    detti = detto.trim().chars().count(),
+                                    in_corso = in_corso.len(),
+                                    "dal vivo: turno"
+                                );
                                 if !sentito.trim().is_empty() || !detto.trim().is_empty() {
                                     bus.emit("voce.live.turno", json!({
                                         "utente": sentito.trim(),
@@ -426,13 +544,28 @@ pub async fn conversa(
                                             };
                                             bus.emit("voce.live.chiede", json!({ "richiesta": r }));
                                             in_corso.push(c.id.clone());
+                                            partite.push((c.id.clone(), Instant::now()));
+                                            attesa_da.get_or_insert_with(Instant::now);
+                                            conto.richieste += 1;
+                                            conto.in_corso_alla_fine = in_corso.len();
+                                            tracing::info!(
+                                                caratteri = r.chars().count(),
+                                                in_corso = in_corso.len(),
+                                                "dal vivo: chiede a NOVA"
+                                            );
                                             let (mani, tx) = (mani.clone(), risultati_tx.clone());
                                             tokio::spawn(async move {
                                                 let valore = match mani.chiedi(&r).await {
                                                     Ok(risposta) => json!({ "risposta": risposta }),
                                                     Err(e) => json!({ "errore": e }),
                                                 };
-                                                let _ = tx.send(Risultato { chiamata: c, valore });
+                                                if tx.send(Risultato { chiamata: c, valore }).is_err() {
+                                                    // La conversazione e' finita prima (un errore, la linea
+                                                    // caduta): questa risposta non la dice nessuno.
+                                                    tracing::warn!(
+                                                        "dal vivo: la risposta di NOVA e' arrivata a conversazione finita"
+                                                    );
+                                                }
                                             });
                                         }
                                         nova_live::FERMA => {
@@ -444,6 +577,18 @@ pub async fn conversa(
                                         }
                                         nova_live::CHIUDI => {
                                             let come = nova_live::chiusura(&c.argomenti);
+                                            // Chi l'ha chiesto, e in che
+                                            // momento: se nessuno parlava da
+                                            // un pezzo, o c'era una richiesta
+                                            // in corso, il modello ha chiuso
+                                            // su qualcosa che non era un saluto.
+                                            tracing::info!(
+                                                ?come,
+                                                in_corso = in_corso.len(),
+                                                sentito_da_s = ultimo_sentito.map(|t| t.elapsed().as_secs()),
+                                                "dal vivo: il modello chiede di chiudere"
+                                            );
+                                            conto.chiusa_da = "modello";
                                             chiusura = Some((come, Instant::now()));
                                             let _ = risultati_tx.send(Risultato {
                                                 chiamata: c,
@@ -461,6 +606,7 @@ pub async fn conversa(
                             }
                             DalServer::Annullate(ids) => {
                                 in_corso.retain(|i| !ids.contains(i));
+                                conto.in_corso_alla_fine = in_corso.len();
                                 annullate.extend(ids);
                             }
                             DalServer::Ripresa(h) => ripresa = Some(h),
@@ -481,8 +627,35 @@ pub async fn conversa(
                 r = risultati_rx.recv() => {
                     let Some(r) = r else { continue };
                     in_corso.retain(|i| i != &r.chiamata.id);
+                    let dopo_s = partite
+                        .iter()
+                        .position(|(id, _)| id == &r.chiamata.id)
+                        .map(|k| partite.remove(k).1.elapsed().as_secs());
+                    if in_corso.is_empty() {
+                        attesa_da = None;
+                    }
+                    conto.in_corso_alla_fine = in_corso.len();
                     if annullate.contains(&r.chiamata.id) {
+                        tracing::info!(dopo_s, "dal vivo: risposta di NOVA a una richiesta annullata");
                         continue;
+                    }
+                    // Solo le risposte di NOVA a una richiesta: «chiudi» e
+                    // «ferma» passano di qui anche loro, ma non c'e' niente
+                    // da raccontare.
+                    if dopo_s.is_some() {
+                        conto.risposte += 1;
+                        tracing::info!(
+                            dopo_s,
+                            errore = r.valore.get("errore").is_some(),
+                            in_chiusura = chiusura.is_some(),
+                            "dal vivo: NOVA ha risposto"
+                        );
+                        // Se il modello aveva gia' chiesto di chiudere, la
+                        // chiusura aspetta che dica questa risposta (D459).
+                        if let Some((_, quando)) = chiusura.as_mut() {
+                            consegnata = Some(Instant::now());
+                            *quando = Instant::now();
+                        }
                     }
                     ultimo_attivo = Instant::now();
                     verso
@@ -493,24 +666,83 @@ pub async fn conversa(
                 }
                 _ = battito.tick() => {
                     let parla_ora = bocca.in_coda_ms() > 0;
-                    if parla_ora != parla {
-                        parla = parla_ora;
+                    // Il segnale d'attesa passa dalla bocca, ma non e' NOVA
+                    // che parla: l'orb resta su «penso».
+                    let e_il_segnale = segnale_fino.is_some_and(|t| Instant::now() < t);
+                    let parla_davvero = parla_ora && !e_il_segnale;
+                    if parla_davvero != parla {
+                        parla = parla_davvero;
                         orb(&bus, if parla { "parlo" } else if in_corso.is_empty() { "ascolto" } else { "penso" });
                     }
-                    if let Some((come, quando)) = chiusura {
-                        // Si lascia finire il saluto: niente voce in coda, e
-                        // niente voce nuova da un po'.
-                        let zitto = ultima_voce.map_or(true, |t| t.elapsed() >= CODA_DEL_SALUTO);
-                        if !parla_ora && zitto && quando.elapsed() >= Duration::from_millis(300) {
-                            let _ = verso.close().await;
-                            return Ok(come);
+                    // Mentre NOVA lavora e nessuno parla, un segnale ogni
+                    // tanto (D459): se no dal tablet, senza guardare l'orb,
+                    // un'attesa di due minuti sembra un blocco.
+                    if in_corso.is_empty() {
+                        attesa_da = None;
+                    }
+                    if let Some(da_quando) = attesa_da {
+                        let tocca = match ultimo_segnale {
+                            None => da_quando.elapsed() >= PRIMO_SEGNALE_D_ATTESA,
+                            Some(u) => u.elapsed() >= OGNI_SEGNALE_D_ATTESA,
+                        };
+                        let tace = ultima_voce.map_or(true, |t| t.elapsed() >= CODA_DEL_SALUTO);
+                        if tocca && !parla_ora && tace {
+                            let nota = nova_live::segnale_d_attesa();
+                            segnale_fino = Some(
+                                Instant::now()
+                                    + Duration::from_millis(
+                                        nota.len() as u64 * 1000 / nova_live::FREQUENZA_USCITA as u64
+                                            + 900,
+                                    ),
+                            );
+                            bocca.suona(&nota);
+                            ultimo_segnale = Some(Instant::now());
+                            conto.segnali_d_attesa += 1;
                         }
-                        if quando.elapsed() >= Duration::from_secs(15) {
-                            let _ = verso.close().await;
-                            return Ok(come);
+                    } else {
+                        ultimo_segnale = None;
+                    }
+                    if let Some((come, quando)) = chiusura {
+                        if !in_corso.is_empty() {
+                            // Il modello ha chiesto di chiudere mentre NOVA
+                            // sta ancora lavorando per lui (D459): si
+                            // aspetta la risposta e gliela si fa dire. Il
+                            // 29 novembre una ricerca e' finita un minuto e
+                            // mezzo dopo la chiusura, e non l'ha sentita
+                            // nessuno.
+                            if quando.elapsed() >= ATTESA_DI_NOVA_ALLA_CHIUSURA {
+                                let _ = verso.close().await;
+                                return Ok(come);
+                            }
+                        } else {
+                            // Una risposta appena consegnata il modello deve
+                            // ancora dirla: si aspetta che cominci.
+                            let l_ha_detta = consegnata.map_or(true, |c| {
+                                ultima_voce.is_some_and(|v| v > c)
+                                    || c.elapsed() >= ATTESA_CHE_LA_DICA
+                            });
+                            // Si lascia finire il saluto: niente voce in
+                            // coda, e niente voce nuova da un po'.
+                            let zitto = ultima_voce.map_or(true, |t| t.elapsed() >= CODA_DEL_SALUTO);
+                            if l_ha_detta
+                                && !parla_ora
+                                && zitto
+                                && quando.elapsed() >= Duration::from_millis(300)
+                            {
+                                let _ = verso.close().await;
+                                return Ok(come);
+                            }
+                            // Il saluto ha quindici secondi; una risposta di
+                            // NOVA da raccontare, finche' il modello parla.
+                            if consegnata.is_none() && quando.elapsed() >= Duration::from_secs(15) {
+                                let _ = verso.close().await;
+                                return Ok(come);
+                            }
                         }
                     }
                     if !parla_ora && in_corso.is_empty() && ultimo_attivo.elapsed() >= INATTIVITA {
+                        tracing::info!("dal vivo: un minuto di silenzio, in pausa");
+                        conto.chiusa_da = "silenzio";
                         let _ = verso.close().await;
                         return Ok(Chiusura::Pausa);
                     }
@@ -645,6 +877,20 @@ pub async fn conversa_davvero(
         ..s.clone()
     };
     let s = &scelte;
+    tracing::info!(
+        orecchio = if matches!(&da, Microfono::DelPc(_)) {
+            "PC"
+        } else {
+            "dispositivo"
+        },
+        bocca = if la_bocca_e_lontana {
+            "dispositivo"
+        } else {
+            "PC"
+        },
+        interrompibile = s.interrompibile,
+        "dal vivo: comincia"
+    );
     let bocca: Arc<dyn Bocca> = match &da {
         Microfono::Lontano {
             bocca: Some(lontana),
