@@ -616,6 +616,19 @@ fn da_pcm16(pcm: &[i16]) -> Vec<f32> {
     pcm.iter().map(|c| *c as f32 / 32768.0).collect()
 }
 
+/// Chi parla puo' interrompere NOVA parlandole sopra? Solo se nel pannello
+/// c'e' scritto (ha le cuffie) e la voce non esce da un dispositivo (D458).
+///
+/// «Interrompibile» vuol dire mandare il microfono anche mentre NOVA parla.
+/// Con le cuffie del PC il microfono non la sente. Un tablet ha microfono e
+/// altoparlante nello stesso pezzo di plastica: il 29 novembre, alla prima
+/// conversazione dal tablet, NOVA ha sentito la sua voce, l'ha presa per
+/// qualcuno che le parlava sopra, si e' interrotta e si e' risposta da sola.
+/// Finche' il dispositivo non toglie da se' l'eco, li' non si interrompe.
+pub fn si_puo_interrompere(nel_pannello: bool, la_bocca_e_lontana: bool) -> bool {
+    nel_pannello && !la_bocca_e_lontana
+}
+
 /// La conversazione col microfono e l'altoparlante veri, dopo il risveglio.
 pub async fn conversa_davvero(
     server: Arc<crate::server::Server>,
@@ -626,6 +639,12 @@ pub async fn conversa_davvero(
     aperta: &mut bool,
 ) -> Result<Chiusura> {
     let _aperta = Aperta::nuova();
+    let la_bocca_e_lontana = matches!(&da, Microfono::Lontano { bocca: Some(_), .. });
+    let scelte = Scelte {
+        interrompibile: si_puo_interrompere(s.interrompibile, la_bocca_e_lontana),
+        ..s.clone()
+    };
+    let s = &scelte;
     let bocca: Arc<dyn Bocca> = match &da {
         Microfono::Lontano {
             bocca: Some(lontana),
@@ -842,6 +861,12 @@ mod prove {
         assert_eq!(dall_ambiente.chiave, "dall-ambiente");
         let di_serie = scelte(&json!({}), &ambiente_vuoto);
         assert!(!di_serie.attiva && !di_serie.interrompibile);
+        // D458: dal dispositivo non si interrompe, qualunque cosa dica il
+        // pannello; dal PC decide il pannello.
+        assert!(si_puo_interrompere(true, false));
+        assert!(!si_puo_interrompere(true, true));
+        assert!(!si_puo_interrompere(false, false));
+        assert!(!si_puo_interrompere(false, true));
         // D446: la pulizia del microfono e' accesa di serie, e si spegne.
         assert!(di_serie.pulisci && s.pulisci);
         let spenta = scelte(

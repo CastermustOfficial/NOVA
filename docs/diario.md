@@ -12356,3 +12356,19 @@ sullo stesso filo, a pezzi, e il tablet la suona; quando la conversazione
 e' del tablet esce da li', quando e' chiusa torna al PC. C'e' anche una
 nota di prova, che serve a me: con nessuno in casa, la suono dal tablet e
 guardo dal suo microfono se si e' sentita.
+
+## 29 novembre 2026 — NOVA che si parla da sola
+
+Poco dopo mezzanotte Gio e' a casa, davanti al tablet: la voce esce, la
+sente. E NOVA si parla da sola. Dice una frase, la sente dal microfono del
+tablet, crede che qualcuno le stia parlando sopra, si ferma e si risponde.
+Sul PC non succede perche' Gio ha le cuffie, e nel pannello ha acceso
+«interrompibile» apposta per poterle parlare sopra.
+
+Gio fa due osservazioni giuste: Gemini sul telefono, a volume alto, non si
+sente; e nemmeno Alexa. Loro tolgono dal microfono quello che esce
+dall'altoparlante. E' quello che va fatto, sul tablet, col prossimo
+passo. Stanotte la cosa piu' corta, sul PC (D458): mentre NOVA parla dal
+tablet il microfono del tablet non conta, e nemmeno per mezzo secondo
+dopo. Il mezzo secondo l'ho misurato, dopo che Gio ha alzato il volume
+apposta: una nota ci mette 0,37 secondi a tornare.

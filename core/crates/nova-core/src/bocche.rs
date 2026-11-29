@@ -26,10 +26,13 @@ use nova_proto::Response;
 use serde_json::{json, Value};
 use tokio::sync::mpsc;
 
-/// Quanto ci mette un pezzo ad arrivare al dispositivo e a uscire
-/// dall'altoparlante, a spanne: si aggiunge a quello che resta da suonare,
-/// perche' il microfono non riparta mentre l'ultima parola e' ancora in aria.
-pub const RITARDO_DEL_FILO: Duration = Duration::from_millis(300);
+/// Quanto ci mette un pezzo ad arrivare al dispositivo, a uscire
+/// dall'altoparlante e a spegnersi nella stanza: si aggiunge a quello che
+/// resta da suonare, perche' il microfono non riparta mentre l'ultima parola
+/// e' ancora in aria. Misurato sul Tab A8 il 29 novembre (D458): una nota
+/// mandata dal PC torna al PC, dal microfono dello stesso tablet, dopo 0,37
+/// secondi. Mezzo secondo, col margine.
+pub const RITARDO_DEL_FILO: Duration = Duration::from_millis(500);
 
 /// La bocca di un dispositivo.
 pub struct Lontana {
@@ -234,7 +237,7 @@ mod prove {
         assert!((durata.as_secs_f64() - 2.0).abs() < 0.01, "{durata:?}");
         // Resta da suonare circa quanto dura, piu' il ritardo del filo.
         let coda = bocca.in_coda_ms();
-        assert!((1500..=2400).contains(&coda), "in coda {coda} ms");
+        assert!((1700..=2600).contains(&coda), "in coda {coda} ms");
         chiudi(&bocca);
         assert_eq!(legge.await.unwrap(), frase.len());
         // Chiusa, non manda piu' e lo dice.

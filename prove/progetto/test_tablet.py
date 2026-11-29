@@ -713,6 +713,26 @@ controlla("la prova dell'altoparlante la chiede il pannello: non e' una capacita
           '"portale/suona" => crate::portale::suona(' in SERVER_RS
           and "portale.suona" not in CAPS_VOCE)
 
+print("\n18. mentre NOVA parla dal tablet il microfono del tablet non conta (D458)")
+# Il 29 novembre, alla prima conversazione dal tablet: NOVA si sentiva dal
+# microfono del tablet, si interrompeva e si rispondeva da sola. Nel
+# pannello Gio ha «interrompibile» acceso, per le cuffie del PC.
+LIVE_RS = (CRATES / "nova-core" / "src" / "live.rs").read_text(encoding="utf-8")
+RISVEGLIO_RS = (CRATES / "nova-core" / "src" / "risveglio.rs").read_text(encoding="utf-8")
+BOCCHE_RS = (CRATES / "nova-core" / "src" / "bocche.rs").read_text(encoding="utf-8")
+controlla("dal dispositivo la conversazione dal vivo non e' interrompibile, qualunque cosa dica il pannello",
+          "nel_pannello && !la_bocca_e_lontana" in LIVE_RS
+          and "let la_bocca_e_lontana = matches!(&da, Microfono::Lontano { bocca: Some(_), .. });" in LIVE_RS
+          and "interrompibile: si_puo_interrompere(s.interrompibile, la_bocca_e_lontana)," in LIVE_RS)
+ciclo = RISVEGLIO_RS[RISVEGLIO_RS.index("async fn ciclo("):RISVEGLIO_RS.index("#[cfg(test)]")]
+controlla("l'orecchio del dispositivo non ascolta finche' la sua bocca suona, e butta quello che ha sentito",
+          "if s.bocca_aperta.load(Ordering::SeqCst) || orecchio.la_sua_bocca_parla() {" in ciclo
+          and re.search(r"\|\| s\.bocca_aperta\.load\(Ordering::SeqCst\)\s*\|\| orecchio\.la_sua_bocca_parla\(\)",
+                        ciclo) is not None
+          and "crate::bocche::di(&o.id).is_some_and(|b| b.in_coda_ms() > 0)" in RISVEGLIO_RS)
+controlla("col margine misurato sul tablet: mezzo secondo dopo l'ultima parola",
+          "pub const RITARDO_DEL_FILO: Duration = Duration::from_millis(500);" in BOCCHE_RS)
+
 print(f"\n{passati} passati, {len(falliti)} falliti")
 for x in falliti:
     print("  FALLITO:", x)

@@ -935,9 +935,11 @@ tablet non ha modo di capire se e' il volume, il microfono o la rete.
 *Cosa costerebbe.* Tre righe nella scheda e le loro traduzioni.
 
 **L'eco del tablet.** *Cosa.* Mentre NOVA parla dal tablet il suo
-microfono non conta, come sul PC con gli altoparlanti: per interromperla
-bisogna aspettare che finisca, o usare le cuffie. Si potrebbe togliere
-dalla voce del microfono quella dell'altoparlante. *Perche'.* Parlarle
-sopra e' il modo naturale di fermarla. *Cosa costerebbe.* La cancellazione
-dell'eco di Android esiste, ma `cpal` non la accende: andrebbe aperto il
-microfono in modo «comunicazione» dal lato Android, e provato.
+microfono non conta (D458): per interromperla bisogna aspettare che
+finisca. Si puo' togliere dalla voce del microfono quella
+dell'altoparlante, come fanno Gemini sul telefono e Alexa: l'ha fatto
+notare Gio il 29 novembre, ed e' nel piano come prossimo passo. *Perche'.*
+Parlarle sopra e' il modo naturale di fermarla. *Cosa costerebbe.* La
+cancellazione dell'eco di Android esiste, ma `cpal` non la accende: va
+aperto l'audio in modo «comunicazione» dal lato Android (con Oboe, che nel
+programma c'e' gia'), e provato con una voce vera.

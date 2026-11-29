@@ -235,6 +235,17 @@ impl Orecchio {
         }
     }
 
+    /// La bocca dello stesso dispositivo sta ancora suonando (D458)? Un
+    /// tablet sente quello che dice: finche' la sua bocca ha voce in coda,
+    /// col margine del filo, il suo orecchio non ascolta. Il PC ha gia' la
+    /// sua regola (`bocca_aperta`), e con le cuffie non si sente.
+    fn la_sua_bocca_parla(&self) -> bool {
+        match self {
+            Orecchio::DelPc(_) => false,
+            Orecchio::Lontano(o) => crate::bocche::di(&o.id).is_some_and(|b| b.in_coda_ms() > 0),
+        }
+    }
+
     /// Il ciclo di questo orecchio deve andare avanti?
     fn continua(&self) -> bool {
         match self {
@@ -487,7 +498,7 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
     const INATTIVITA: std::time::Duration = std::time::Duration::from_secs(60);
 
     while orecchio.continua() {
-        if s.bocca_aperta.load(Ordering::SeqCst) {
+        if s.bocca_aperta.load(Ordering::SeqCst) || orecchio.la_sua_bocca_parla() {
             ultimo_attivo = std::time::Instant::now();
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             continue;
@@ -543,6 +554,7 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
         // pezzo contiene la sua voce: si butta senza trascriverlo.
         if s.turni_di_parola.load(Ordering::SeqCst) != parole_prima
             || s.bocca_aperta.load(Ordering::SeqCst)
+            || orecchio.la_sua_bocca_parla()
         {
             tracing::debug!("scartato: NOVA ha parlato mentre ascoltava");
             continue;
@@ -866,6 +878,23 @@ mod prove {
         let lontano = Orecchio::Lontano(o);
         assert_eq!(lontano.chi(), "prova-chi");
         assert!(lontano.continua(), "finche' il dispositivo e' collegato");
+        // D458: finche' la bocca dello stesso dispositivo suona, col margine
+        // del filo, il suo orecchio non ascolta. Quella di un altro non conta.
+        assert!(!lontano.la_sua_bocca_parla(), "senza bocca non parla");
+        let (filo, _righe) = tokio::sync::mpsc::channel(8);
+        let bocca = crate::bocche::apri("prova-chi", "Tab A8", filo);
+        let (filo, _altre) = tokio::sync::mpsc::channel(8);
+        let di_un_altro = crate::bocche::apri("prova-chi-altro", "telefono", filo);
+        assert!(!lontano.la_sua_bocca_parla(), "una bocca che tace");
+        di_un_altro.suona(&[0i16; 4800]);
+        assert!(!lontano.la_sua_bocca_parla(), "parla un altro dispositivo");
+        bocca.suona(&[0i16; 4800]);
+        assert!(lontano.la_sua_bocca_parla());
+        bocca.zitta();
+        assert!(!lontano.la_sua_bocca_parla(), "zittita, l'orecchio riparte");
+        assert!(!Orecchio::DelPc(None).la_sua_bocca_parla());
+        crate::bocche::chiudi(&bocca);
+        crate::bocche::chiudi(&di_un_altro);
         crate::orecchi::chiudi("prova-chi");
         assert!(!lontano.continua());
     }

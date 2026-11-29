@@ -3468,3 +3468,27 @@ committa dopo averlo fatto partire su quel dispositivo; se il dispositivo
 non c'e', lo dico e aspetto. E sul tablet che e' solo NOVA un APK nuovo si
 installa cosi': prima il controllo, poi l'installazione con quello di
 prima pronto, e subito dopo si guarda che il processo ci sia.
+
+## La bocca provata con una nota, non con una conversazione
+
+Fatta la bocca del tablet (D457) ho scritto che mentre NOVA parla il
+microfono non conta, «come sul PC con gli altoparlanti». Ho creduto che la
+regola fosse quella per tutti. E' quella solo con «interrompibile» spento;
+Gio ce l'ha acceso, perche' sul PC usa le cuffie, e con quello acceso il
+microfono si manda sempre. Che fosse acceso l'avevo letto io stesso la
+sera prima, dallo stato della voce dal vivo, e non ho fatto due piu' due.
+La prova che avevo fatto, una nota suonata e riascoltata, diceva che
+l'altoparlante suona e il microfono sente: cioe' proprio che NOVA si
+sarebbe sentita.
+
+Se n'e' accorto Gio alla prima conversazione: NOVA si interrompeva e si
+rispondeva da sola.
+
+Corretto col D458: dal dispositivo la conversazione non e' interrompibile,
+e il suo orecchio tace finche' la sua bocca suona.
+
+La regola: una prova che dimostra che un pezzo funziona va guardata anche
+per quello che implica per i pezzi accanto. Un microfono che sente
+l'altoparlante e' una buona notizia per la prova e una cattiva per la
+conversazione. E quando una regola dipende da un'impostazione, si guarda
+com'e' impostata da chi la usera', non com'e' di serie.
