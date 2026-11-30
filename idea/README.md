@@ -928,21 +928,42 @@ pezzi arrivano a 16: o il tablet manda a 48 (tre volte i dati), o si prova
 se pulire una voce riportata a 48 funziona lo stesso.
 
 **La voce del tablet nel pannello.** *Cosa.* Nella scheda Portale, per ogni
-dispositivo: se ascolta, una barra di quanto sente, e un pulsante «Prova
-l'altoparlante» che suona la nota. Il demone lo sa gia' dire e fare
-(`portale/stato`, `portale/suona`, D457). *Perche'.* Oggi chi non sente il
+dispositivo: se ascolta, una barra di quanto sente, se toglie l'eco, e un
+pulsante «Prova l'altoparlante» che suona la nota o il parlato finto. Il
+demone lo sa gia' dire e fare (`portale/stato`, `portale/suona`, D457 e
+D460). *Perche'.* Oggi chi non sente il
 tablet non ha modo di capire se e' il volume, il microfono o la rete.
 *Cosa costerebbe.* Tre righe nella scheda e le loro traduzioni.
 
-**L'eco del tablet.** *Cosa.* Mentre NOVA parla dal tablet il suo
-microfono non conta (D458): per interromperla bisogna aspettare che
-finisca. Si puo' togliere dalla voce del microfono quella
-dell'altoparlante, come fanno Gemini sul telefono e Alexa: l'ha fatto
-notare Gio il 29 novembre, ed e' nel piano come prossimo passo. *Perche'.*
-Parlarle sopra e' il modo naturale di fermarla. *Cosa costerebbe.* La
-cancellazione dell'eco di Android esiste, ma `cpal` non la accende: va
-aperto l'audio in modo «comunicazione» dal lato Android (con Oboe, che nel
-programma c'e' gia'), e provato con una voce vera.
+**Insegnare la stanza al tablet.** *Cosa.* Il tablet toglie l'eco da se'
+(D460), ma deve prima imparare la stanza: gli serve una dozzina di secondi
+di voce, ogni volta che riapre il microfono, e fino ad allora a NOVA non
+si parla sopra. Potrebbe impararla prima che serva: un suono breve e largo
+(un soffio, non una nota) appena si collega al PC, o all'inizio di ogni
+conversazione, dove farebbe anche da «ti ho sentito». *Perche'.* La prima
+risposta dopo ogni ricollegamento e' proprio quella che oggi non si puo'
+interrompere. *Cosa costerebbe.* Misurare se un secondo di rumore basta
+(un rumore largo insegna piu' in fretta di una voce, ma quanto non lo so);
+e un suono in casa ogni volta che il PC si risveglia, anche di notte: lo
+decide Gio.
+
+**La soglia della guardia dell'eco.** *Cosa.* La guardia lascia passare,
+mentre NOVA parla dal tablet, quello che supera 0,01 (D460). Il numero
+viene dall'eco misurata con un parlato finto; quanto forte arriva una
+persona che le parla sopra, dopo che il tablet ha tolto l'eco, non e'
+misurato. *Perche'.* Troppo alta, bisogna alzare la voce per fermarla;
+troppo bassa, a volume massimo si interrompe da sola. *Cosa costerebbe.*
+Leggere il conto che la guardia lascia nel registro dopo le prime
+conversazioni di Gio, e spostare un numero.
+
+**Quanto consuma il tablet in modo «comunicazione».** *Cosa.* Con l'audio
+aperto come una chiamata (D460) il sistema del tablet tiene alto il
+processore: nel registro di Android c'e' un blocco per il VoIP rinnovato
+ogni mezzo minuto. Non e' misurato quanto costa. *Perche'.* Il tablet e'
+sempre acceso; attaccato alla USB del PC si scaricava gia' (D454).
+*Cosa costerebbe.* Una misura della corrente a batteria, prima e dopo; e
+se costa troppo, aprire il microfono in quel modo solo a conversazione
+aperta, che vuol dire riaprirlo a ogni risveglio.
 
 **Un tablet che sente la stanza.** *Cosa.* Il microfono del tablet prende
 tutte le voci della stanza, e il guadagno le porta al livello di chi parla

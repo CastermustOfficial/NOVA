@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Il microfono (D455): il dispositivo manda al PC quello che sente. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- L'audio in modo «comunicazione» (D460): cosi' il sistema toglie dal
+         microfono la voce che esce dall'altoparlante. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

@@ -821,10 +821,13 @@ pub enum Microfono {
     /// Il microfono di un dispositivo del portale: i suoi pezzi da 100 ms a
     /// 16 kHz, cosi' come arrivano (`orecchi::Lontano::dal_vivo`), e la sua
     /// bocca (D457): chi parla al dispositivo sente la risposta da li'. Senza
-    /// bocca la voce esce dal PC.
+    /// bocca la voce esce dal PC. `senza_eco` (D460): il dispositivo dice che
+    /// dal microfono toglie da se' quello che esce dal suo altoparlante
+    /// (`orecchi::Lontano::toglie_l_eco`).
     Lontano {
         pezzi: mpsc::Receiver<Vec<i16>>,
         bocca: Option<Arc<dyn Bocca>>,
+        senza_eco: bool,
     },
 }
 
@@ -849,16 +852,170 @@ fn da_pcm16(pcm: &[i16]) -> Vec<f32> {
 }
 
 /// Chi parla puo' interrompere NOVA parlandole sopra? Solo se nel pannello
-/// c'e' scritto (ha le cuffie) e la voce non esce da un dispositivo (D458).
+/// c'e' scritto (ha le cuffie) e, quando la voce esce da un dispositivo
+/// (D458), solo se il dispositivo toglie da se' l'eco (D460).
 ///
 /// «Interrompibile» vuol dire mandare il microfono anche mentre NOVA parla.
 /// Con le cuffie del PC il microfono non la sente. Un tablet ha microfono e
 /// altoparlante nello stesso pezzo di plastica: il 29 novembre, alla prima
 /// conversazione dal tablet, NOVA ha sentito la sua voce, l'ha presa per
 /// qualcuno che le parlava sopra, si e' interrotta e si e' risposta da sola.
-/// Finche' il dispositivo non toglie da se' l'eco, li' non si interrompe.
-pub fn si_puo_interrompere(nel_pannello: bool, la_bocca_e_lontana: bool) -> bool {
-    nel_pannello && !la_bocca_e_lontana
+/// Da un dispositivo che non toglie l'eco, quindi, non si interrompe. Uno
+/// che la toglie (apre microfono e altoparlante in modo «comunicazione», e
+/// lo dice in ogni pezzo) manda un microfono dove la voce di NOVA non c'e':
+/// li' le si parla sopra, ma non sulla parola: lo decide pezzo per pezzo la
+/// [`GuardiaDellEco`], da quello che dal microfono torna davvero.
+pub fn si_puo_interrompere(
+    nel_pannello: bool,
+    la_bocca_e_lontana: bool,
+    il_dispositivo_toglie_l_eco: bool,
+) -> bool {
+    nel_pannello && (!la_bocca_e_lontana || il_dispositivo_toglie_l_eco)
+}
+
+/// Sotto questa forza, mentre NOVA parla da un dispositivo, quello che torna
+/// dal suo microfono e' l'eco che resta, o la stanza: non qualcuno che le
+/// parla sopra. E' l'energia del pezzo cosi' come arriva, prima del guadagno.
+/// Sul Tab A8 (30 novembre), col sistema che ha imparato la stanza, di un
+/// parlato di prova torna al piu' 0,003; senza, 0,4.
+pub const SOGLIA_DELL_ECO: f32 = 0.01;
+
+/// Quanti pezzi di fila, mentre NOVA parla, devono tornare sotto la soglia
+/// perche' la guardia creda che l'eco e' tolta: due secondi. Il segnale
+/// d'attesa dura meno, e da solo non la convince.
+pub const PEZZI_DELLA_PROVA: u32 = 20;
+
+/// La guardia dell'eco di un dispositivo che dice di toglierla (D460).
+///
+/// Il sistema del dispositivo toglie dal microfono quello che esce
+/// dall'altoparlante, ma deve prima imparare la stanza: sul Tab A8, appena
+/// aperto, i primi dieci secondi di voce tornano dal microfono dieci volte
+/// piu' piano e basta (0,08 invece di 0,25), e solo dopo quasi niente. Dieci
+/// secondi di NOVA che si sente sono NOVA che si interrompe da sola (D458).
+/// E riparte da capo ogni volta che il dispositivo riapre il microfono.
+///
+/// Quindi non ci si fida della parola: a ogni conversazione si guarda. La
+/// guardia vede ogni pezzo del microfono del dispositivo prima che parta per
+/// il server, e dice se passa o se al suo posto va il silenzio.
+///
+/// - **Finche' non e' provata**, e' come da un dispositivo che l'eco non la
+///   toglie: mentre NOVA parla, e per un momento dopo, il microfono tace.
+///   Intanto conta: [`PEZZI_DELLA_PROVA`] pezzi di fila sotto la
+///   [`SOGLIA_DELL_ECO`] mentre NOVA parla, e l'eco e' provata tolta.
+/// - **Provata**, mentre NOVA parla passa solo quello che supera la soglia:
+///   qualcuno che le parla sopra. Il resto e' silenzio, perche' il guadagno
+///   non gonfi quel poco di eco che resta fino a farlo sembrare una voce.
+///
+/// Se nella stanza c'e' rumore sopra la soglia la prova non riesce, e a NOVA
+/// non si parla sopra: come prima, non peggio.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct GuardiaDellEco {
+    provata: bool,
+    /// Pezzi di fila sotto la soglia mentre NOVA parla.
+    puliti_di_fila: u32,
+    /// Da quanti millisecondi la bocca non ha piu' voce da suonare.
+    tace_da_ms: u64,
+    /// Quanti pezzi con NOVA che parla sono serviti alla prova.
+    pezzi_prima_della_prova: u32,
+    /// Il pezzo piu' forte fra quelli zittiti dopo la prova: l'eco che resta.
+    piu_forte_sotto: f32,
+    /// Quanti pezzi sono passati sopra la voce di NOVA dopo la prova.
+    passati_sopra: u32,
+}
+
+impl GuardiaDellEco {
+    /// A conversazione appena aperta: niente e' provato, e NOVA tace da
+    /// sempre.
+    pub fn nuova() -> Self {
+        Self {
+            tace_da_ms: u64::MAX,
+            ..Self::default()
+        }
+    }
+
+    /// Un pezzo del microfono del dispositivo: `forza` e' la sua energia
+    /// cosi' come arriva, `parla` dice se la bocca del dispositivo ha voce
+    /// da suonare. Torna se il pezzo passa; se no, al suo posto va silenzio.
+    pub fn guarda(&mut self, forza: f32, parla: bool) -> bool {
+        self.tace_da_ms = if parla {
+            0
+        } else {
+            self.tace_da_ms
+                .saturating_add(nova_live::MS_PER_PEZZO as u64)
+        };
+        if self.provata {
+            let passa = !parla || forza >= SOGLIA_DELL_ECO;
+            if parla && passa {
+                self.passati_sopra += 1;
+            } else if parla {
+                self.piu_forte_sotto = self.piu_forte_sotto.max(forza);
+            }
+            return passa;
+        }
+        if parla {
+            self.pezzi_prima_della_prova += 1;
+            if forza < SOGLIA_DELL_ECO {
+                self.puliti_di_fila += 1;
+                self.provata = self.puliti_di_fila >= PEZZI_DELLA_PROVA;
+            } else {
+                self.puliti_di_fila = 0;
+            }
+        } else {
+            // Una pausa spezza la fila: due note d'attesa non sono una voce.
+            self.puliti_di_fila = 0;
+        }
+        nova_live::manda_il_microfono(false, parla, self.tace_da_ms)
+    }
+
+    /// L'eco e' provata tolta: da qui a NOVA si puo' parlare sopra.
+    pub fn provata(&self) -> bool {
+        self.provata
+    }
+}
+
+/// Quanto e' forte un pezzo del microfono: il valore efficace, da 0 a 1.
+fn forza(pezzo: &[f32]) -> f32 {
+    if pezzo.is_empty() {
+        return 0.0;
+    }
+    (pezzo.iter().map(|c| c * c).sum::<f32>() / pezzo.len() as f32).sqrt()
+}
+
+/// La guardia di una conversazione: la guarda anche chi, alla fine, ne
+/// scrive il conto.
+type Guardia = Arc<std::sync::Mutex<GuardiaDellEco>>;
+
+/// Passa alla conversazione i pezzi del microfono di un dispositivo, finche'
+/// arrivano e qualcuno li vuole. Se c'e' la guardia dell'eco, ogni pezzo
+/// passa prima da lei, cosi' com'e' arrivato: quello che non lascia passare
+/// diventa silenzio, prima che il guadagno lo tocchi.
+async fn passa_i_pezzi(
+    mut pezzi: mpsc::Receiver<Vec<i16>>,
+    tx: mpsc::Sender<Vec<i16>>,
+    mut ingresso: nova_voce::pulizia::Ingresso,
+    guardia: Option<Guardia>,
+    bocca: Arc<dyn Bocca>,
+) {
+    while let Some(pezzo) = pezzi.recv().await {
+        let mut pezzo = da_pcm16(&pezzo);
+        if let Some(guardia) = &guardia {
+            let mut g = guardia.lock().unwrap();
+            let era_provata = g.provata();
+            if !g.guarda(forza(&pezzo), bocca.in_coda_ms() > 0) {
+                pezzo.fill(0.0);
+            }
+            if g.provata() && !era_provata {
+                tracing::info!(
+                    pezzi = g.pezzi_prima_della_prova,
+                    "dal vivo: l'eco e' tolta, a NOVA si puo' parlare sopra"
+                );
+            }
+        }
+        let pezzo = ingresso.passa(pezzo, nova_live::guadagno);
+        if !pezzo.is_empty() && tx.send(nova_live::in_pcm16(&pezzo)).await.is_err() {
+            break;
+        }
+    }
 }
 
 /// La conversazione col microfono e l'altoparlante veri, dopo il risveglio.
@@ -872,8 +1029,15 @@ pub async fn conversa_davvero(
 ) -> Result<Chiusura> {
     let _aperta = Aperta::nuova();
     let la_bocca_e_lontana = matches!(&da, Microfono::Lontano { bocca: Some(_), .. });
+    let senza_eco = matches!(
+        &da,
+        Microfono::Lontano {
+            senza_eco: true,
+            ..
+        }
+    );
     let scelte = Scelte {
-        interrompibile: si_puo_interrompere(s.interrompibile, la_bocca_e_lontana),
+        interrompibile: si_puo_interrompere(s.interrompibile, la_bocca_e_lontana, senza_eco),
         ..s.clone()
     };
     let s = &scelte;
@@ -889,6 +1053,7 @@ pub async fn conversa_davvero(
             "PC"
         },
         interrompibile = s.interrompibile,
+        eco_tolta = senza_eco,
         "dal vivo: comincia"
     );
     let bocca: Arc<dyn Bocca> = match &da {
@@ -902,6 +1067,10 @@ pub async fn conversa_davvero(
                 .map_err(|e| anyhow!("{e}"))??,
         ),
     };
+    // Da un dispositivo che dice di togliere l'eco, se a NOVA si puo' parlare
+    // sopra lo decide la guardia, pezzo per pezzo.
+    let guardia: Option<Guardia> = (s.interrompibile && la_bocca_e_lontana)
+        .then(|| Arc::new(std::sync::Mutex::new(GuardiaDellEco::nuova())));
     let (tx, rx) = mpsc::channel::<Vec<i16>>(64);
     let microfono = match da {
         Microfono::DelPc(nome) => {
@@ -930,20 +1099,19 @@ pub async fn conversa_davvero(
                 .map_err(|e| anyhow!("{e}"))??,
             )
         }
-        Microfono::Lontano { mut pezzi, .. } => {
+        Microfono::Lontano { pezzi, .. } => {
             // I pezzi di un dispositivo arrivano gia' a 16 kHz. Il guadagno
             // e' quello del microfono del PC; la pulizia no: RNNoise lavora a
             // 48 kHz, e su una voce salita da 16 non e' stato provato.
-            let mut ingresso =
+            let ingresso =
                 nova_voce::pulizia::Ingresso::nuovo(false, nova_live::FREQUENZA_INGRESSO);
-            Aperto::Lontano(tokio::spawn(async move {
-                while let Some(pezzo) = pezzi.recv().await {
-                    let pezzo = ingresso.passa(da_pcm16(&pezzo), nova_live::guadagno);
-                    if !pezzo.is_empty() && tx.send(nova_live::in_pcm16(&pezzo)).await.is_err() {
-                        break;
-                    }
-                }
-            }))
+            Aperto::Lontano(tokio::spawn(passa_i_pezzi(
+                pezzi,
+                tx,
+                ingresso,
+                guardia.clone(),
+                bocca.clone(),
+            )))
         }
     };
     let mani: Arc<dyn Mani> = Arc::new(ManiDiNova {
@@ -961,6 +1129,16 @@ pub async fn conversa_davvero(
     )
     .await;
     drop(microfono);
+    if let Some(guardia) = &guardia {
+        let g = guardia.lock().unwrap();
+        tracing::info!(
+            provata = g.provata,
+            pezzi_prima = g.pezzi_prima_della_prova,
+            eco_che_resta_per_mille = (g.piu_forte_sotto * 1000.0).round() as u32,
+            passati_sopra = g.passati_sopra,
+            "dal vivo: la guardia dell'eco"
+        );
+    }
     if esito.as_ref().is_ok_and(|c| *c == Chiusura::Fine) {
         // Chiudere vuol dire chiudere, come nella conversazione classica:
         // la prossima volta si ricomincia, non si riprende.
@@ -1107,12 +1285,18 @@ mod prove {
         assert_eq!(dall_ambiente.chiave, "dall-ambiente");
         let di_serie = scelte(&json!({}), &ambiente_vuoto);
         assert!(!di_serie.attiva && !di_serie.interrompibile);
-        // D458: dal dispositivo non si interrompe, qualunque cosa dica il
-        // pannello; dal PC decide il pannello.
-        assert!(si_puo_interrompere(true, false));
-        assert!(!si_puo_interrompere(true, true));
-        assert!(!si_puo_interrompere(false, false));
-        assert!(!si_puo_interrompere(false, true));
+        // D458: da un dispositivo che non toglie l'eco non si interrompe,
+        // qualunque cosa dica il pannello; dal PC decide il pannello.
+        assert!(si_puo_interrompere(true, false, false));
+        assert!(!si_puo_interrompere(true, true, false));
+        assert!(!si_puo_interrompere(false, false, false));
+        assert!(!si_puo_interrompere(false, true, false));
+        // D460: da un dispositivo che la toglie decide il pannello, come dal
+        // PC; e che il microfono sia pulito non conta se la voce esce dal PC.
+        assert!(si_puo_interrompere(true, true, true));
+        assert!(!si_puo_interrompere(false, true, true));
+        assert!(si_puo_interrompere(true, false, true));
+        assert!(!si_puo_interrompere(false, false, true));
         // D446: la pulizia del microfono e' accesa di serie, e si spegne.
         assert!(di_serie.pulisci && s.pulisci);
         let spenta = scelte(
@@ -1124,6 +1308,196 @@ mod prove {
             (di_serie.voce.as_str(), di_serie.lingua.as_str()),
             (nova_live::VOCE_PREDEFINITA, "it")
         );
+    }
+
+    /// La guardia vede una fila di pezzi: per ognuno, se passa.
+    fn passano(g: &mut GuardiaDellEco, pezzi: &[(f32, bool)]) -> Vec<bool> {
+        pezzi
+            .iter()
+            .map(|(forza, parla)| g.guarda(*forza, *parla))
+            .collect()
+    }
+
+    /// D460: finche' l'eco non e' provata tolta, da un dispositivo che dice
+    /// di toglierla il microfono tace mentre NOVA parla, come da uno che non
+    /// lo dice (D458); e anche chi le parla sopra non passa.
+    #[test]
+    fn finche_l_eco_non_e_provata_il_microfono_tace_mentre_nova_parla() {
+        let mut g = GuardiaDellEco::nuova();
+        // Prima che NOVA dica niente passa tutto, anche il silenzio.
+        assert_eq!(passano(&mut g, &[(0.0, false), (0.2, false)]), [true, true]);
+        // Parla, e torna l'eco di un sistema che non ha ancora imparato la
+        // stanza: non passa niente, ne' l'eco ne' chi parla sopra.
+        assert_eq!(
+            passano(&mut g, &[(0.08, true), (0.001, true), (0.3, true)]),
+            [false, false, false]
+        );
+        assert!(!g.provata());
+        // Ha finito: il microfono riparte dopo tre decimi, non prima.
+        assert_eq!(
+            passano(
+                &mut g,
+                &[(0.05, false), (0.05, false), (0.05, false), (0.0, false)]
+            ),
+            [false, false, true, true]
+        );
+    }
+
+    /// D460: due secondi di fila di voce di NOVA che non torna dal microfono
+    /// provano che l'eco e' tolta. Da li' passa chi le parla sopra, e
+    /// l'eco che resta diventa silenzio.
+    #[test]
+    fn due_secondi_di_voce_che_non_torna_provano_che_l_eco_e_tolta() {
+        let mut g = GuardiaDellEco::nuova();
+        let pulito = (SOGLIA_DELL_ECO / 4.0, true);
+        // Diciannove pezzi puliti e poi uno forte: la fila ricomincia.
+        let mut pezzi = vec![pulito; PEZZI_DELLA_PROVA as usize - 1];
+        pezzi.push((SOGLIA_DELL_ECO, true));
+        assert!(passano(&mut g, &pezzi).iter().all(|p| !p));
+        assert!(!g.provata());
+        // Diciannove, una pausa, e altri diciannove: nemmeno.
+        let mut pezzi = vec![pulito; PEZZI_DELLA_PROVA as usize - 1];
+        pezzi.push((0.0, false));
+        pezzi.extend(vec![pulito; PEZZI_DELLA_PROVA as usize - 1]);
+        assert!(passano(&mut g, &pezzi).iter().all(|p| !p));
+        assert!(!g.provata());
+        // Il ventesimo di fila la prova; lui stesso ancora non passa.
+        assert!(!g.guarda(pulito.0, true));
+        assert!(g.provata());
+        // Da qui, mentre NOVA parla: l'eco che resta tace, chi parla sopra
+        // passa, e quando NOVA tace passa tutto da subito.
+        assert_eq!(
+            passano(
+                &mut g,
+                &[
+                    (0.003, true),
+                    (SOGLIA_DELL_ECO, true),
+                    (0.2, true),
+                    (0.0, true),
+                    (0.0, false),
+                    (0.004, false),
+                ]
+            ),
+            [false, true, true, false, true, true]
+        );
+        // E il suo conto: quanti pezzi sono serviti, quanto e' forte l'eco
+        // che resta, quanti pezzi sono passati sopra la voce.
+        assert_eq!(g.pezzi_prima_della_prova, 3 * PEZZI_DELLA_PROVA - 1);
+        assert_eq!((g.piu_forte_sotto, g.passati_sopra), (0.003, 2));
+    }
+
+    /// D460: il segnale d'attesa (mezzo secondo di note, D459) non e' una
+    /// prova, per quante volte suoni: e' piu' corto di due secondi, e fra
+    /// uno e l'altro c'e' silenzio. E una stanza rumorosa non prova mai.
+    #[test]
+    fn le_note_d_attesa_e_il_rumore_non_provano_niente() {
+        let mut g = GuardiaDellEco::nuova();
+        for _ in 0..30 {
+            // La bocca ha voce per un secondo (le note e il margine del
+            // filo), poi tace per sette.
+            for _ in 0..10 {
+                assert!(!g.guarda(0.0005, true));
+            }
+            for _ in 0..70 {
+                g.guarda(0.0005, false);
+            }
+        }
+        assert!(!g.provata());
+        // Una televisione accesa: mentre NOVA parla torna sempre qualcosa.
+        for n in 0..600 {
+            let forza = if n % 7 == 0 { 0.03 } else { 0.002 };
+            assert!(!g.guarda(forza, true));
+        }
+        assert!(!g.provata());
+        // Spenta la televisione, due secondi bastano.
+        for _ in 0..PEZZI_DELLA_PROVA {
+            g.guarda(0.002, true);
+        }
+        assert!(g.provata());
+    }
+
+    /// Una bocca finta: ha voce da suonare quando glielo si dice.
+    struct BoccaFinta(std::sync::atomic::AtomicBool);
+
+    impl Bocca for BoccaFinta {
+        fn suona(&self, _pcm: &[i16]) {}
+        fn zitta(&self) {}
+        fn in_coda_ms(&self) -> u64 {
+            if self.0.load(std::sync::atomic::Ordering::SeqCst) {
+                700
+            } else {
+                0
+            }
+        }
+    }
+
+    /// D460: nella conversazione vera i pezzi del dispositivo passano dalla
+    /// guardia prima del guadagno. Quello che la guardia ferma arriva al
+    /// server come silenzio; quello che lascia passare arriva.
+    #[tokio::test]
+    async fn i_pezzi_del_dispositivo_passano_dalla_guardia_prima_del_guadagno() {
+        use std::sync::atomic::Ordering;
+        let forte = vec![3000i16; 1600];
+        let piano = vec![30i16; 1600];
+        for con_la_guardia in [true, false] {
+            let (dal_dispositivo, pezzi) = mpsc::channel::<Vec<i16>>(8);
+            let (tx, mut al_server) = mpsc::channel::<Vec<i16>>(8);
+            let bocca = Arc::new(BoccaFinta(std::sync::atomic::AtomicBool::new(false)));
+            let guardia: Option<Guardia> =
+                con_la_guardia.then(|| Arc::new(std::sync::Mutex::new(GuardiaDellEco::nuova())));
+            let compito = tokio::spawn(passa_i_pezzi(
+                pezzi,
+                tx,
+                nova_voce::pulizia::Ingresso::nuovo(false, nova_live::FREQUENZA_INGRESSO),
+                guardia.clone(),
+                bocca.clone(),
+            ));
+            let arriva = |pezzo: &Vec<i16>, parla: bool| {
+                bocca.0.store(parla, Ordering::SeqCst);
+                dal_dispositivo.try_send(pezzo.clone()).unwrap();
+            };
+            // NOVA tace: quello che si dice al dispositivo arriva.
+            arriva(&forte, false);
+            let arrivato = al_server.recv().await.unwrap();
+            assert!(arrivato.iter().all(|c| *c >= 3000), "{:?}", &arrivato[..4]);
+            // NOVA parla, e l'eco non e' provata: con la guardia al server
+            // arriva silenzio, senza arriverebbe la sua voce.
+            arriva(&forte, true);
+            let arrivato = al_server.recv().await.unwrap();
+            assert_eq!(arrivato.iter().all(|c| *c == 0), con_la_guardia);
+            assert_eq!(arrivato.len(), 1600);
+            // Due secondi di NOVA che parla senza che torni niente.
+            for _ in 0..PEZZI_DELLA_PROVA {
+                arriva(&piano, true);
+                let arrivato = al_server.recv().await.unwrap();
+                assert_eq!(arrivato.iter().all(|c| *c == 0), con_la_guardia);
+            }
+            if let Some(g) = &guardia {
+                assert!(g.lock().unwrap().provata());
+            }
+            // Provata: chi le parla sopra arriva; l'eco che resta no, e il
+            // guadagno non ha niente da gonfiare.
+            arriva(&forte, true);
+            assert!(al_server.recv().await.unwrap().iter().all(|c| *c >= 3000));
+            arriva(&piano, true);
+            let arrivato = al_server.recv().await.unwrap();
+            assert_eq!(arrivato.iter().all(|c| *c == 0), con_la_guardia);
+            // Chiuso il microfono del dispositivo, il compito finisce.
+            drop(dal_dispositivo);
+            compito.await.unwrap();
+            assert!(al_server.recv().await.is_none());
+        }
+    }
+
+    #[test]
+    fn la_forza_di_un_pezzo_e_il_suo_valore_efficace() {
+        assert_eq!(forza(&[]), 0.0);
+        assert_eq!(forza(&[0.0; 1600]), 0.0);
+        assert!((forza(&[0.5, -0.5, 0.5, -0.5]) - 0.5).abs() < 1e-6);
+        let tono: Vec<f32> = (0..1600)
+            .map(|n| (n as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() * 0.4)
+            .collect();
+        assert!((forza(&tono) - 0.2828).abs() < 0.001);
     }
 
     #[test]

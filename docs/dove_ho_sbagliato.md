@@ -3512,3 +3512,84 @@ niente. Di ogni cosa che puo' andare storta a voce resta nel registro chi
 ha deciso, quando, e in che stato era il resto: i numeri, mai il testo. E
 un registro si prova leggendolo dopo un guasto finto, prima che arrivi
 quello vero.
+
+## Partito una volta, e creduto che ripartisse
+
+Il programma del tablet con l'audio in modo «comunicazione» (D460) l'ho
+controllato, installato con quello di prima pronto, visto partire, e ho
+misurato che sentiva: tutto quello che la regola del D456 chiede. Ho
+creduto che un microfono che si apre all'avvio si riapra uguale dopo.
+Diciotto minuti dopo ho chiuso e riaperto NOVA sul PC per un'altra prova;
+il filo e' caduto, e' tornato, il tablet ha riaperto il microfono, e
+Android gliel'ha chiuso dopo tre decimi di secondo: in quel modo il suono
+cambia strada appena il microfono parte, e il sistema chiude il flusso che
+c'era. Il programma non lo sapeva, e alla pagina diceva «microfono
+aperto». Il tablet e' rimasto sordo per qualche minuto, finche' non ho
+rimesso la versione di prima.
+
+Me ne sono accorto perche' per il PC quel dispositivo, collegato, non
+ascoltava; il perche' era nel registro di Android.
+
+Corretto nello stesso D460, prima del commit: chi apre un flusso viene
+avvisato quando il sistema lo chiude, e lo riapre
+(`nova_portale::voce::tieni_aperto`).
+
+La regola: un programma per il dispositivo, prima del commit, si guarda
+anche dopo una caduta del filo: si chiude e si riapre NOVA sul PC, e si
+controlla dal PC che il dispositivo ascolti ancora. «Aperto» lo dice chi
+riceve i pezzi, non chi ha aperto.
+
+## Una nota non e' una voce
+
+Per sapere se il tablet toglieva l'eco ho suonato dal suo altoparlante la
+nota di prova e ho guardato quanta ne tornava dal suo microfono: da 0,25 a
+quasi zero. Negli appunti ho scritto che l'eco era quasi del tutto tolta.
+Una nota ferma, pero', la toglie anche chi dal microfono toglie solo i
+rumori, e la toglie subito. Con un suono che cambia come una voce (il
+parlato finto del D460) i primi dieci secondi dopo l'avvio tornano a
+0,08: un terzo di quello che torna senza niente, cioe' NOVA che si sente.
+Solo dopo, quando il sistema ha imparato la stanza, non torna piu' niente.
+Se mi fossi fermato alla nota avrei riacceso l'interruzione sulla parola
+del tablet, e alla prima risposta dopo ogni avvio NOVA si sarebbe
+interrotta da sola, come il 29.
+
+Me ne sono accorto perche', prima di fidarmi, ho voluto una misura con
+qualcosa che somigliasse a quello che deve togliere. A Gio non avevo
+ancora detto niente.
+
+La regola: una misura si fa col segnale che conta, non con quello che
+c'era gia'. E una cosa che il sistema impara si misura anche appena
+acceso, non solo a regime.
+
+## Chiusa NOVA senza leggere il controllo
+
+Prima di chiudere NOVA sul PC si guarda che la voce sia «dormiente»: e' la
+regola. Il 30 novembre, alla terza chiusura della sera, ho messo il
+controllo e la chiusura nello stesso comando. Il controllo ha risposto
+«sveglia»: NOVA era stata chiamata dal tablet meno di mezzo minuto prima,
+alle 18:55:50. La chiusura e' partita lo stesso, perche' la risposta l'ho
+letta quando il comando era gia' finito. Ho creduto che un controllo valga anche
+se nessuno lo guarda.
+
+Me ne sono accorto leggendo l'uscita del comando. L'ho scritto subito a
+Gio: se stava parlando lui, la conversazione l'ho troncata io.
+
+La regola: un controllo e l'azione che ne dipende stanno in due comandi
+diversi, e fra i due la risposta si legge.
+
+## Il lavoro non committato messo da parte per sbaglio
+
+Lo stesso 30 novembre, col D460 scritto e non ancora committato, ho
+guardato gli avvisi di `cargo clippy` e in coda al comando ho scritto un
+`git stash`, per abitudine, pensando a un confronto con la copia di prima
+che poi non ho fatto. Ha messo via tutto: il codice, le prove e i
+documenti della serata, di cui quella era l'unica copia.
+
+Me ne sono accorto subito, dall'avviso che un file era cambiato sul disco.
+Rimesso tutto con `git stash pop --index`, e controllato che l'albero in
+scena fosse lo stesso di prima (`782f599`) e che i documenti ci fossero.
+Non si e' perso niente.
+
+La regola: nella copia dove c'e' del lavoro non committato non si usano
+`stash`, `reset` o `checkout` per curiosita'. Per confrontare con la copia
+di prima c'e' `git show HEAD:file`, o una copia di lavoro a parte.

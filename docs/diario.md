@@ -12387,3 +12387,40 @@ senza le parole (D459). Il secondo: chiudere con un lavoro in corso
 buttava via la risposta; adesso la chiusura aspetta. Il terzo: due minuti
 di attesa muta, da un tablet, sono un blocco anche quando non lo sono;
 adesso ogni tanto si sentono due note piano.
+
+## 30 novembre 2026 — Il tablet impara la stanza
+
+Gio ha detto si' alla cosa che aveva indicato lui: togliere dal microfono
+del tablet la voce che esce dal suo altoparlante, come fa Gemini sul
+telefono. Android lo sa fare, se l'audio si apre come in una chiamata.
+Cambiato il programma del tablet, installato, suonata la nota di prova: dal
+microfono non torna quasi niente. Sembrava fatta.
+
+Non lo era, per tre ragioni, e le ho trovate tutte prima del commit ma
+due le ho trovate sul tablet di Gio. La prima: ho chiuso e riaperto NOVA
+sul PC, il tablet si e' ricollegato, e per il PC non ascoltava piu'. In
+quel modo Android, quando il microfono riparte, cambia strada al suono e
+chiude il flusso; il programma non se ne accorgeva. Qualche minuto di
+tablet sordo, poi la versione di prima, poi la correzione: il flusso che
+cade si riapre.
+
+La seconda e' la piu' istruttiva. Una nota ferma non e' una voce: la
+toglie anche chi toglie i rumori. Ho fatto un parlato finto, vocali in
+fila che cambiano quattro volte al secondo, e l'ho suonato dal tablet. Nei
+primi dieci secondi ne torna da un terzo a un quinto; poi, di colpo, niente. Il tablet
+impara la stanza, e gli serve tempo: una dozzina di secondi di voce, ogni
+volta che riapre il microfono. Se avessi riacceso l'interruzione sulla
+fiducia, NOVA si sarebbe risposta da sola alla prima frase dopo ogni
+avvio. Adesso il PC guarda: finche' la voce di NOVA torna dal microfono,
+a NOVA non si parla sopra; quando per due secondi non torna piu', si'.
+
+La terza e' mia e basta. Per una di queste prove ho chiuso NOVA col
+controllo e la chiusura nello stesso comando, e NOVA era sveglia: chiamata
+dal tablet meno di mezzo minuto prima. L'ho scritto subito a Gio.
+
+Per misurare ho installato sul PC, due volte, una NOVA non ancora
+committata: senza il demone nuovo il parlato di prova non c'era. E'
+l'ordine rovescio del solito, e l'ho fatto sapendolo: la stessa copia e'
+poi passata dalle suite prima del commit.
+
+Resta la prova vera, che non posso fare io: Gio che le parla sopra.

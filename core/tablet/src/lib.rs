@@ -26,6 +26,7 @@
 //! Le regole del canale stanno in `nova-portale`, e li' si provano; qui c'e'
 //! solo la colla con la finestra.
 
+mod audio;
 mod voce;
 
 use nova_portale::cliente::{self, Abbinamento, Collegamento};

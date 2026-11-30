@@ -20,6 +20,9 @@
 //! Qui ci sono la forma del pezzo, che i due capi devono leggere uguale, e
 //! [`Pezzi`]: come il microfono del dispositivo diventa pezzi.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use base64::Engine;
 use serde_json::{json, Value};
 
@@ -54,6 +57,69 @@ pub const FREQUENZA_DELLA_VOCE: u32 = 24_000;
 /// Quanti campioni di voce in un pezzo verso il dispositivo: un quinto di
 /// secondo. Una frase intera si manda cosi', a pezzi.
 pub const CAMPIONI_DI_VOCE_PER_PEZZO: usize = FREQUENZA_DELLA_VOCE as usize / 5;
+
+/// Il campo con cui il dispositivo dice, in ogni pezzo del suo microfono, che
+/// dal microfono toglie da se' quello che esce dal suo altoparlante (D460).
+/// Chi non lo dice non lo fa.
+pub const CAMPO_DELL_ECO: &str = "eco_tolta";
+
+/// Un pezzo del microfono di un dispositivo che toglie l'eco da se'.
+pub fn pezzo_senza_eco(campioni: &[i16]) -> Value {
+    let mut p = pezzo(campioni);
+    p[CAMPO_DELL_ECO] = json!(true);
+    p
+}
+
+/// Il dispositivo che ha mandato questo pezzo toglie l'eco da se'?
+pub fn toglie_l_eco(params: &Value) -> bool {
+    params.get(CAMPO_DELL_ECO).and_then(Value::as_bool) == Some(true)
+}
+
+/// Ogni quanto chi tiene un flusso guarda se va chiuso o riaperto.
+const OGNI_QUANTO_SI_GUARDA: Duration = Duration::from_millis(100);
+
+/// Quanto si aspetta prima di riaprire un flusso che il sistema ha chiuso:
+/// il tempo che il suono finisca di cambiare strada.
+pub const PRIMA_DI_RIAPRIRE: Duration = Duration::from_millis(300);
+
+/// Tiene aperto un flusso del suono del dispositivo (il microfono, o
+/// l'altoparlante) finche' `ferma` non diventa vero, poi lo butta (D460).
+///
+/// Il sistema puo' chiuderlo da sotto: su Android succede quando il suono
+/// cambia strada, e chi lo aveva aperto resta con un flusso morto in mano,
+/// che non dice niente. Chi apre il flusso fa diventare vero `caduto` quando
+/// succede; qui quello morto si butta e se ne apre un altro con `riapri`,
+/// riprovando finche' non si apre. Blocca: gira nel filo del flusso. Torna
+/// quante volte l'ha riaperto.
+pub fn tieni_aperto<T>(
+    primo: T,
+    ferma: &AtomicBool,
+    caduto: &AtomicBool,
+    mut riapri: impl FnMut() -> Option<T>,
+) -> usize {
+    let mut flusso = Some(primo);
+    let mut riaperto = 0;
+    while !ferma.load(Ordering::SeqCst) {
+        std::thread::sleep(OGNI_QUANTO_SI_GUARDA);
+        if caduto.swap(false, Ordering::SeqCst) {
+            // Prima si butta quello morto, poi si apre quello nuovo: due
+            // flussi insieme sullo stesso microfono non ci stanno.
+            flusso = None;
+        }
+        if flusso.is_none() {
+            std::thread::sleep(PRIMA_DI_RIAPRIRE);
+            if ferma.load(Ordering::SeqCst) {
+                break;
+            }
+            flusso = riapri();
+            if flusso.is_some() {
+                riaperto += 1;
+            }
+        }
+    }
+    drop(flusso);
+    riaperto
+}
 
 /// I parametri di `voce/pezzo` per questi campioni.
 pub fn pezzo(campioni: &[i16]) -> Value {
@@ -332,6 +398,92 @@ mod prove {
         let campioni: Vec<i16> = vec![0, 1, -1, 12_345, -12_345, i16::MAX, i16::MIN];
         assert_eq!(leggi_il_pezzo(&pezzo(&campioni)).unwrap(), campioni);
         assert_eq!(leggi_il_pezzo(&pezzo(&[])).unwrap(), Vec::<i16>::new());
+    }
+
+    /// D460: chi toglie l'eco lo dice in ogni pezzo; chi tace non lo fa.
+    #[test]
+    fn il_dispositivo_dice_se_toglie_l_eco() {
+        let campioni = [5i16, -5, 300];
+        assert!(!toglie_l_eco(&pezzo(&campioni)));
+        let senza_eco = pezzo_senza_eco(&campioni);
+        assert!(toglie_l_eco(&senza_eco));
+        assert_eq!(leggi_il_pezzo(&senza_eco).unwrap(), campioni);
+        assert!(!toglie_l_eco(&json!({ "pcm": "", "eco_tolta": "si" })));
+        assert!(!toglie_l_eco(&json!({ "pcm": "", "eco_tolta": false })));
+        assert!(!toglie_l_eco(&json!({})));
+    }
+
+    /// D460: un flusso che il sistema chiude da sotto si riapre, uno alla
+    /// volta, riprovando se non si apre; e alla fine non ne resta nessuno.
+    #[test]
+    fn un_flusso_caduto_si_riapre() {
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::Arc;
+
+        /// Un flusso finto: conta quanti ce ne sono aperti.
+        struct Finto(Arc<AtomicUsize>);
+        impl Drop for Finto {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let aperti = Arc::new(AtomicUsize::new(0));
+        let apri = {
+            let aperti = aperti.clone();
+            move || {
+                aperti.fetch_add(1, Ordering::SeqCst);
+                Finto(aperti.clone())
+            }
+        };
+        let (ferma, caduto) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
+        let tentativi = Arc::new(AtomicUsize::new(0));
+        let filo = {
+            let (ferma, caduto, aperti, tentativi) = (
+                ferma.clone(),
+                caduto.clone(),
+                aperti.clone(),
+                tentativi.clone(),
+            );
+            let primo = apri();
+            std::thread::spawn(move || {
+                tieni_aperto(primo, &ferma, &caduto, || {
+                    assert_eq!(
+                        aperti.load(Ordering::SeqCst),
+                        0,
+                        "quello morto si butta prima di aprirne un altro"
+                    );
+                    // La seconda caduta non si riapre al primo colpo.
+                    (tentativi.fetch_add(1, Ordering::SeqCst) != 1).then(&apri)
+                })
+            })
+        };
+        let aspetta = |cosa: &dyn Fn() -> bool| {
+            let fine = std::time::Instant::now() + Duration::from_secs(5);
+            while !cosa() && std::time::Instant::now() < fine {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            cosa()
+        };
+        // Finche' non cade resta quello: nessuno lo riapre per niente.
+        std::thread::sleep(Duration::from_millis(350));
+        assert_eq!(aperti.load(Ordering::SeqCst), 1);
+        assert_eq!(tentativi.load(Ordering::SeqCst), 0);
+        // Cade: si riapre, e resta aperto uno solo.
+        caduto.store(true, Ordering::SeqCst);
+        assert!(aspetta(&|| tentativi.load(Ordering::SeqCst) == 1));
+        assert!(aspetta(&|| aperti.load(Ordering::SeqCst) == 1));
+        assert!(!caduto.load(Ordering::SeqCst), "la caduta e' stata vista");
+        // Cade di nuovo, e la prima volta non si riapre: si riprova.
+        caduto.store(true, Ordering::SeqCst);
+        assert!(aspetta(&|| tentativi.load(Ordering::SeqCst) == 3));
+        assert!(aspetta(&|| aperti.load(Ordering::SeqCst) == 1));
+        // Fermato, lo butta, e dice quante volte l'ha riaperto.
+        ferma.store(true, Ordering::SeqCst);
+        assert_eq!(filo.join().unwrap(), 2);
+        assert_eq!(aperti.load(Ordering::SeqCst), 0);
     }
 
     #[test]

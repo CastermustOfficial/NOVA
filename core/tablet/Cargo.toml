@@ -29,8 +29,18 @@ nova-proto = { path = "../crates/nova-proto" }
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 anyhow = "1"
-# Il microfono del dispositivo (D455), con la stessa libreria e la stessa
-# versione che il PC usa per il suo (`nova-voce`): su Android passa da Oboe.
+
+# Il microfono e l'altoparlante (D455, D457). Su Android si aprono con Oboe,
+# per poterli aprire in modo «comunicazione»: e' cosi' che il sistema toglie
+# dal microfono la voce che esce dall'altoparlante (D460), e `cpal` quel modo
+# non lo espone. E' la stessa Oboe, alla stessa versione, che `cpal` 0.15
+# usava sotto.
+[target.'cfg(target_os = "android")'.dependencies]
+oboe = "0.6"
+
+# Altrove (per costruire e provare il programma sul PC) con la libreria e la
+# versione che il PC usa per il suo microfono (`nova-voce`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
 cpal = "0.15"
 
 # L'APK di prova si porta al dispositivo via cavo: senza simboli e'

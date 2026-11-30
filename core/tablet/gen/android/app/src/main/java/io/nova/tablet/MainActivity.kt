@@ -6,7 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.Manifest
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.enableEdgeToEdge
@@ -28,6 +31,9 @@ import androidx.core.view.WindowInsetsControllerCompat
  * - Chiede il permesso del microfono (D455): e' una cosa a cui si parla. Lo
  *   chiede una volta, all'apertura; su un dispositivo preparato dal cavo
  *   (`prepara.sh`) il permesso c'e' gia', e non chiede niente.
+ * - Mette l'audio in modo «comunicazione», con la voce sull'altoparlante
+ *   (D460): e' il modo di una chiamata in vivavoce, in cui il sistema toglie
+ *   dal microfono quello che esce dall'altoparlante. Senza, NOVA si sente.
  */
 class MainActivity : TauriActivity() {
   private val corrente = object : BroadcastReceiver() {
@@ -43,6 +49,7 @@ class MainActivity : TauriActivity() {
     faiPostoAllaTastiera()
     tieniAcceso(sottoCarica())
     chiediIlMicrofono()
+    audioDaVivavoce()
     val quando = IntentFilter().apply {
       addAction(Intent.ACTION_POWER_CONNECTED)
       addAction(Intent.ACTION_POWER_DISCONNECTED)
@@ -57,13 +64,34 @@ class MainActivity : TauriActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) nascondiLeBarre()
+    if (hasFocus) {
+      nascondiLeBarre()
+      // Un altro programma puo' aver cambiato il modo dell'audio.
+      audioDaVivavoce()
+    }
   }
 
   /** Senza il permesso il microfono non si apre: lo si chiede a chi ha il dispositivo in mano. */
   private fun chiediIlMicrofono() {
     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
       requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RICHIESTA_DEL_MICROFONO)
+    }
+  }
+
+  /**
+   * L'audio come in una chiamata in vivavoce. In modo «comunicazione» la voce
+   * andrebbe all'auricolare, dove c'e': la si manda all'altoparlante.
+   */
+  private fun audioDaVivavoce() {
+    val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    audio.mode = AudioManager.MODE_IN_COMMUNICATION
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      audio.availableCommunicationDevices
+        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        ?.let { audio.setCommunicationDevice(it) }
+    } else {
+      @Suppress("DEPRECATION")
+      audio.isSpeakerphoneOn = true
     }
   }
 

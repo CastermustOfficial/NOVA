@@ -2281,6 +2281,7 @@ dependencies = [
  "cpal",
  "nova-portale",
  "nova-proto",
+ "oboe",
  "serde_json",
  "tauri",
  "tauri-build",

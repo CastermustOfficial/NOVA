@@ -257,7 +257,7 @@ controlla("NOVA puo' essere la schermata di casa",
 controlla("a tutto schermo: le barre si nascondono, e ogni volta che torna in primo piano",
           "barre.hide(WindowInsetsCompat.Type.systemBars())" in FINESTRA
           and re.search(r"override fun onWindowFocusChanged\(hasFocus: Boolean\) \{\s*"
-                        r"super\.onWindowFocusChanged\(hasFocus\)\s*if \(hasFocus\) nascondiLeBarre\(\)",
+                        r"super\.onWindowFocusChanged\(hasFocus\)\s*if \(hasFocus\) \{\s*nascondiLeBarre\(\)",
                         FINESTRA) is not None)
 controlla("lo schermo resta acceso solo sotto carica",
           "tieniAcceso(sottoCarica())" in FINESTRA
@@ -561,7 +561,7 @@ RISVEGLIO_RS = (CRATES / "nova-core" / "src" / "risveglio.rs").read_text(encodin
 ORECCHI_RS = (CRATES / "nova-core" / "src" / "orecchi.rs").read_text(encoding="utf-8")
 del_pc = re.search(r'^cpal = "([^"]+)"', (CRATES / "nova-voce" / "Cargo.toml").read_text(encoding="utf-8"), re.M)
 del_tablet = re.search(r'^cpal = "([^"]+)"', CARGO, re.M)
-controlla("il microfono del tablet usa la libreria del microfono del PC, alla stessa versione",
+controlla("fuori da Android il microfono usa la libreria del microfono del PC, alla stessa versione",
           del_pc is not None and del_tablet is not None and del_pc.group(1) == del_tablet.group(1),
           f"{del_pc and del_pc.group(1)} / {del_tablet and del_tablet.group(1)}")
 controlla("ma non si porta dietro la voce del PC, coi suoi motori",
@@ -578,10 +578,10 @@ controlla("i pezzi hanno una forma sola, che i due capi leggono uguale",
           'pub const METODO_DEL_PEZZO: &str = "voce/pezzo";' in VOCE_PORTALE
           and "pub const FREQUENZA_DEL_MICROFONO: u32 = 16_000;" in VOCE_PORTALE
           and "pub const MS_DI_UN_PEZZO: u32 = 100;" in VOCE_PORTALE
-          and "filo.manda(METODO_DEL_PEZZO, pezzo(&p))" in VOCE_RS and "Pezzi::nuovo(" in VOCE_RS
+          and "filo.manda(METODO_DEL_PEZZO, da_mandare)" in VOCE_RS and "Pezzi::nuovo(" in VOCE_RS
           and "nova_portale::voce::leggi_il_pezzo(" in SERVER_RS)
 controlla("il microfono manda senza aspettare risposta, e se il filo cade si chiude da solo",
-          "if !filo.manda(METODO_DEL_PEZZO, pezzo(&p)) && filo.e_chiuso() {" in VOCE_RS
+          "if !filo.manda(METODO_DEL_PEZZO, da_mandare) && filo.e_chiuso() {" in VOCE_RS
           and "ferma.store(true, Ordering::SeqCst);" in VOCE_RS)
 filo = LIB[LIB.index("async fn tieni_il_filo("):LIB.index("/// Com'e' il filo col PC, per la pagina che si apre.")]
 controlla("si apre a filo teso e si chiude a filo caduto",
@@ -605,7 +605,7 @@ ospite = SERVER_RS[SERVER_RS.index("if req.method == nova_portale::voce::METODO_
                    SERVER_RS.index("// Il Claude Code di un Dot dice per chi lavora")]
 controlla("il PC prende un microfono solo da un dispositivo del portale, mai dalla sua pipe",
           ospite.count("if let Some(o) = &ospite {") == 1
-          and "crate::orecchi::arriva(&o.id, &o.nome, &campioni)" in ospite
+          and "crate::orecchi::arriva_da(&o.id, &o.nome, &campioni, senza_eco)" in ospite
           and "self.servi_finche(stream, taglio, None).await" in SERVER_RS
           and "servi_finche(canale, taglio, Some(ospite))" in
           (CRATES / "nova-core" / "src" / "portale.rs").read_text(encoding="utf-8"))
@@ -720,10 +720,11 @@ print("\n18. mentre NOVA parla dal tablet il microfono del tablet non conta (D45
 LIVE_RS = (CRATES / "nova-core" / "src" / "live.rs").read_text(encoding="utf-8")
 RISVEGLIO_RS = (CRATES / "nova-core" / "src" / "risveglio.rs").read_text(encoding="utf-8")
 BOCCHE_RS = (CRATES / "nova-core" / "src" / "bocche.rs").read_text(encoding="utf-8")
-controlla("dal dispositivo la conversazione dal vivo non e' interrompibile, qualunque cosa dica il pannello",
-          "nel_pannello && !la_bocca_e_lontana" in LIVE_RS
+controlla("da un dispositivo che non toglie l'eco la conversazione dal vivo non e' interrompibile, "
+          "qualunque cosa dica il pannello",
+          "nel_pannello && (!la_bocca_e_lontana || il_dispositivo_toglie_l_eco)" in LIVE_RS
           and "let la_bocca_e_lontana = matches!(&da, Microfono::Lontano { bocca: Some(_), .. });" in LIVE_RS
-          and "interrompibile: si_puo_interrompere(s.interrompibile, la_bocca_e_lontana)," in LIVE_RS)
+          and "interrompibile: si_puo_interrompere(s.interrompibile, la_bocca_e_lontana, senza_eco)," in LIVE_RS)
 ciclo = RISVEGLIO_RS[RISVEGLIO_RS.index("async fn ciclo("):RISVEGLIO_RS.index("#[cfg(test)]")]
 controlla("l'orecchio del dispositivo non ascolta finche' la sua bocca suona, e butta quello che ha sentito",
           "if s.bocca_aperta.load(Ordering::SeqCst) || orecchio.la_sua_bocca_parla() {" in ciclo
@@ -732,6 +733,113 @@ controlla("l'orecchio del dispositivo non ascolta finche' la sua bocca suona, e 
           and "crate::bocche::di(&o.id).is_some_and(|b| b.in_coda_ms() > 0)" in RISVEGLIO_RS)
 controlla("col margine misurato sul tablet: mezzo secondo dopo l'ultima parola",
           "pub const RITARDO_DEL_FILO: Duration = Duration::from_millis(500);" in BOCCHE_RS)
+
+print("\n19. il tablet toglie da se' l'eco, e allora a NOVA si parla sopra (D460)")
+# Il 29 novembre Gio ha fatto notare che Gemini sul telefono, a volume alto,
+# non si sente da solo, e che Alexa mentre parla non si risponde: aprono
+# microfono e altoparlante come una chiamata, e il sistema toglie l'eco.
+AUDIO_RS = (TABLET / "src" / "audio.rs").read_text(encoding="utf-8")
+android, altrove = AUDIO_RS.split('#[cfg(not(target_os = "android"))]')
+android = android[android.index('#[cfg(target_os = "android")]'):]
+altrove = altrove[:altrove.index("pub use sistema::{Flusso, TOGLIE_L_ECO};")]
+controlla("su Android il microfono si apre come in una chiamata: e' la sorgente a cui il sistema toglie l'eco",
+          ".set_input_preset(InputPreset::VoiceCommunication)" in android
+          and "pub const TOGLIE_L_ECO: bool = true;" in android)
+controlla("e l'altoparlante suona come la voce di una chiamata: e' quella che il sistema sa di dover togliere",
+          ".set_usage(Usage::VoiceCommunication)" in android
+          and ".set_content_type(ContentType::Speech)" in android)
+controlla("nessuno dei due sulla via veloce, dove il sistema salta gli effetti",
+          android.count(".set_performance_mode(PerformanceMode::None)") == 2
+          and "LowLatency" not in AUDIO_RS)
+controlla("altrove si aprono com'erano, e non si dice di togliere un'eco che non si toglie",
+          "pub const TOGLIE_L_ECO: bool = false;" in altrove
+          and "default_input_device()" in altrove and "default_output_device()" in altrove
+          and "VoiceCommunication" not in altrove)
+dipendenze = {nome: corpo for nome, corpo in re.findall(r"^\[(target\.[^\n]+)\]\n((?:[^\[\n][^\n]*\n)+)", CARGO, re.M)}
+controlla("le due librerie sono ognuna per il suo sistema: Oboe solo su Android, cpal solo altrove",
+          re.search(r'^oboe = "', dipendenze.get("target.'cfg(target_os = \"android\")'.dependencies", ""), re.M)
+          is not None
+          and re.search(r'^cpal = "',
+                        dipendenze.get("target.'cfg(not(target_os = \"android\"))'.dependencies", ""), re.M)
+          is not None
+          and len(re.findall(r"^oboe = ", CARGO, re.M)) == 1 and len(re.findall(r"^cpal = ", CARGO, re.M)) == 1,
+          str(sorted(dipendenze)))
+controlla("il microfono e l'altoparlante del programma passano tutti e due da li'",
+          VOCE_RS.count("audio::ingresso(") == 1 and VOCE_RS.count("audio::uscita(") == 1
+          and "cpal" not in VOCE_RS and "oboe" not in VOCE_RS and "mod audio;" in LIB)
+controlla("l'audio del tablet e' in modo «comunicazione», con la voce sull'altoparlante e non sull'auricolare",
+          '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />' in MANIFESTO
+          and "audio.mode = AudioManager.MODE_IN_COMMUNICATION" in FINESTRA
+          and "it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER" in FINESTRA
+          and "audio.setCommunicationDevice(it)" in FINESTRA and "audio.isSpeakerphoneOn = true" in FINESTRA)
+controlla("lo mette all'apertura, e di nuovo ogni volta che torna in primo piano",
+          "audioDaVivavoce()" in FINESTRA.split("override fun onCreate")[1].split("override fun")[0]
+          and "audioDaVivavoce()"
+          in FINESTRA.split("override fun onWindowFocusChanged")[1].split("private fun")[0]
+          and FINESTRA.count("audioDaVivavoce()") == 3)
+controlla("che toglie l'eco il dispositivo lo dice in ogni pezzo, e solo se lo fa",
+          'pub const CAMPO_DELL_ECO: &str = "eco_tolta";' in VOCE_PORTALE
+          and "params.get(CAMPO_DELL_ECO).and_then(Value::as_bool) == Some(true)" in VOCE_PORTALE
+          and re.search(r"let da_mandare = if audio::TOGLIE_L_ECO \{\s*pezzo_senza_eco\(&p\)\s*\} else \{"
+                        r"\s*pezzo\(&p\)\s*\};", VOCE_RS) is not None)
+controlla("il PC lo legge da ogni pezzo e lo ricorda sull'orecchio: vale l'ultimo",
+          "let senza_eco = nova_portale::voce::toglie_l_eco(pezzo);" in ospite
+          and "orecchio.senza_eco.store(toglie_l_eco, Ordering::Relaxed);" in ORECCHI_RS
+          and "pub fn toglie_l_eco(&self) -> bool {" in ORECCHI_RS)
+controlla("la conversazione dal vivo lo sa dall'orecchio che l'ha svegliata, e lo scrive nel registro",
+          "senza_eco: o.toglie_l_eco()," in RISVEGLIO_RS
+          and "eco_tolta = senza_eco," in LIVE_RS)
+controlla("l'orecchio del risveglio resta chiuso finche' la bocca suona, anche se il dispositivo toglie l'eco",
+          "toglie_l_eco" not in ciclo
+          and "toglie_l_eco" not in RISVEGLIO_RS[RISVEGLIO_RS.index("fn la_sua_bocca_parla("):
+                                                 RISVEGLIO_RS.index("/// Il ciclo di questo orecchio deve andare avanti?")])
+# Il sistema deve prima imparare la stanza: misurato sul Tab A8 il 30
+# novembre, i primi dieci secondi di voce dopo ogni apertura del microfono
+# tornano a 0,08 (senza niente 0,25), poi a 0,0001. Quindi non ci si fida
+# della parola del dispositivo: a ogni conversazione si guarda.
+passa = LIVE_RS[LIVE_RS.index("async fn passa_i_pezzi("):LIVE_RS.index("/// La conversazione col microfono e l'altoparlante veri")]
+controlla("a ogni conversazione una guardia guarda se la voce di NOVA torna davvero dal microfono",
+          "pub struct GuardiaDellEco {" in LIVE_RS
+          and "pub const SOGLIA_DELL_ECO: f32 = 0.01;" in LIVE_RS
+          and "pub const PEZZI_DELLA_PROVA: u32 = 20;" in LIVE_RS
+          and re.search(r"let guardia: Option<Guardia> = \(s\.interrompibile && la_bocca_e_lontana\)\s*"
+                        r"\.then\(\|\| Arc::new\(std::sync::Mutex::new\(GuardiaDellEco::nuova\(\)\)\)\);",
+                        LIVE_RS) is not None)
+controlla("finche' non e' provata il microfono tace mentre NOVA parla, come da un dispositivo che non la toglie",
+          "nova_live::manda_il_microfono(false, parla, self.tace_da_ms)" in LIVE_RS
+          and "self.provata = self.puliti_di_fila >= PEZZI_DELLA_PROVA;" in LIVE_RS)
+controlla("provata, mentre NOVA parla passa solo quello che supera la soglia",
+          "let passa = !parla || forza >= SOGLIA_DELL_ECO;" in LIVE_RS)
+controlla("la guardia vede il pezzo com'e' arrivato, e quello che ferma diventa silenzio prima del guadagno",
+          "if !g.guarda(forza(&pezzo), bocca.in_coda_ms() > 0) {" in passa
+          and passa.index("pezzo.fill(0.0);") < passa.index("ingresso.passa(pezzo, nova_live::guadagno)")
+          and "Aperto::Lontano(tokio::spawn(passa_i_pezzi(" in LIVE_RS)
+controlla("e alla fine lascia il suo conto nel registro, senza le parole",
+          '"dal vivo: la guardia dell\'eco"' in LIVE_RS
+          and '"dal vivo: l\'eco e\' tolta, a NOVA si puo\' parlare sopra"' in LIVE_RS)
+# Il 30 novembre, riaperto dopo una caduta del filo, il microfono e' durato
+# tre decimi di secondo: Android chiude il flusso quando il suono cambia
+# strada, e il programma lo credeva aperto.
+controlla("se il sistema chiude un flusso da sotto, chi lo ha aperto viene avvisato",
+          "pub type Caduto = Box<dyn FnMut() + Send>;" in AUDIO_RS
+          and android.count("fn on_error_after_close(") == 2 and android.count("(self.caduto)();") == 2
+          and "matches!(errore, cpal::StreamError::DeviceNotAvailable)" in altrove)
+controlla("e il filo che lo teneva lo riapre, il microfono come l'altoparlante",
+          "pub fn tieni_aperto<T>(" in VOCE_PORTALE
+          and "pub const PRIMA_DI_RIAPRIRE: Duration = Duration::from_millis(300);" in VOCE_PORTALE
+          and "tieni_aperto(primo, &ferma_filo, &caduto, || apri().ok());" in VOCE_RS
+          and re.search(r"tieni_aperto\(primo, &ferma_filo, &caduto, \|\| \{\s*"
+                        r"let \(f, frequenza\) = apri\(\)\.ok\(\)\?;", VOCE_RS) is not None
+          and VOCE_RS.count("Box::new(move || caduto.store(true, Ordering::SeqCst)),") == 2)
+controlla("un altoparlante riaperto a un'altra frequenza suona alla sua",
+          "if ricampiona.0 != frequenza {" in VOCE_RS
+          and "frequenza_filo.store(frequenza, Ordering::SeqCst);" in VOCE_RS)
+PORTALE_RS = (CRATES / "nova-core" / "src" / "portale.rs").read_text(encoding="utf-8")
+controlla("il pannello sa quali dispositivi tolgono l'eco",
+          '"eco_tolta": orecchio.is_some_and(|o| o.toglie_l_eco()),' in PORTALE_RS)
+controlla("e la prova dell'altoparlante ha un parlato finto, per misurare quanto ne torna dal microfono",
+          "pub fn suono_di_prova(parlato: bool, secondi: f64) -> Vec<f32> {" in PORTALE_RS
+          and 'Some("parlato") => true,' in PORTALE_RS and "const SILLABA_S: f64 = 0.25;" in PORTALE_RS)
 
 print(f"\n{passati} passati, {len(falliti)} falliti")
 for x in falliti:

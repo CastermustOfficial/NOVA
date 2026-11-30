@@ -533,14 +533,19 @@ impl Server {
             if req.method == nova_portale::voce::METODO_DEL_PEZZO {
                 if let Some(o) = &ospite {
                     let vuoti = json!({});
-                    match nova_portale::voce::leggi_il_pezzo(req.params.as_ref().unwrap_or(&vuoti))
-                    {
+                    let pezzo = req.params.as_ref().unwrap_or(&vuoti);
+                    match nova_portale::voce::leggi_il_pezzo(pezzo) {
                         Ok(campioni) => {
                             ha_un_orecchio = true;
                             if bocca.is_none() {
                                 bocca = Some(crate::bocche::apri(&o.id, &o.nome, tx.clone()));
                             }
-                            if let Some(nuovo) = crate::orecchi::arriva(&o.id, &o.nome, &campioni) {
+                            // Se toglie l'eco da se' lo dice in ogni pezzo
+                            // (D460).
+                            let senza_eco = nova_portale::voce::toglie_l_eco(pezzo);
+                            if let Some(nuovo) =
+                                crate::orecchi::arriva_da(&o.id, &o.nome, &campioni, senza_eco)
+                            {
                                 crate::caps_voce::ascolta_anche(self.ctx.bus.clone(), nuovo);
                             }
                         }

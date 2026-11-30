@@ -1079,7 +1079,10 @@ the work (D448). There are the door on the PC and the tablet program
 to. Of the voice there are the ear (D455) and the mouth (D457): the
 tablet's microphone reaches the PC, the wake phrase also works when said to
 the tablet, the conversation belongs to the device that heard it first,
-and the answer comes out of its speaker.
+and the answer comes out of its speaker. On Android the tablet opens its
+audio like a call, and the system removes NOVA's voice from the microphone
+(D460): once the PC sees it no longer comes back, you can talk over her
+from the tablet too, if "Talk over it" is on in the panel.
 
 The tablet program is in Rust, with Tauri like the PC window, and is built
 for Android with the SDK and the NDK. This is the debug build, signed with

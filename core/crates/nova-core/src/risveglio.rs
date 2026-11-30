@@ -238,7 +238,10 @@ impl Orecchio {
     /// La bocca dello stesso dispositivo sta ancora suonando (D458)? Un
     /// tablet sente quello che dice: finche' la sua bocca ha voce in coda,
     /// col margine del filo, il suo orecchio non ascolta. Il PC ha gia' la
-    /// sua regola (`bocca_aperta`), e con le cuffie non si sente.
+    /// sua regola (`bocca_aperta`), e con le cuffie non si sente. Vale anche
+    /// per un dispositivo che toglie l'eco (D460): qui si aspetta una frase
+    /// da trascrivere, nessuno deve poter parlare sopra, e quel poco di voce
+    /// che al dispositivo sfuggisse finirebbe trascritto.
     fn la_sua_bocca_parla(&self) -> bool {
         match self {
             Orecchio::DelPc(_) => false,
@@ -383,6 +386,7 @@ async fn dal_vivo(bus: &Bus, orecchio: &Orecchio, comando: &str, riprende: bool)
                 Orecchio::Lontano(o) => crate::live::Microfono::Lontano {
                     pezzi: o.dal_vivo(),
                     bocca: crate::bocche::di(&o.id).map(|b| b as Arc<dyn crate::live::Bocca>),
+                    senza_eco: o.toglie_l_eco(),
                 },
             };
             crate::live::conversa_davvero(

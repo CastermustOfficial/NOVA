@@ -181,8 +181,9 @@ pub fn stato() -> Value {
         v["errore"] = json!(e);
     }
     let riga = |d: &Dispositivo, collegato: bool| {
-        // La voce (D455, D457): se il dispositivo sta mandando il suo
-        // microfono, quanto forte sente adesso, e se ha una bocca.
+        // La voce (D455, D457, D460): se il dispositivo sta mandando il suo
+        // microfono, quanto forte sente adesso, se dal microfono toglie da
+        // se' la voce che esce dal suo altoparlante, e se ha una bocca.
         let orecchio = crate::orecchi::di(&d.id);
         json!({
             "id": d.id,
@@ -191,7 +192,8 @@ pub fn stato() -> Value {
             "visto_il": d.visto_il,
             "collegato": collegato,
             "ascolta": orecchio.is_some(),
-            "livello": orecchio.map_or(0.0, |o| o.livello()),
+            "livello": orecchio.as_ref().map_or(0.0, |o| o.livello()),
+            "eco_tolta": orecchio.is_some_and(|o| o.toglie_l_eco()),
             "parla": crate::bocche::di(&d.id).is_some_and(|b| b.aperta()),
         })
     };
@@ -228,8 +230,88 @@ pub const PROVA_PIU_LUNGA_S: f64 = 5.0;
 /// La nota della prova dell'altoparlante: un la.
 const NOTA_DELLA_PROVA_HZ: f64 = 440.0;
 
+/// Quanto forte esce la prova dell'altoparlante, al massimo.
+const PICCO_DELLA_PROVA: f32 = 0.4;
+
+/// Quanto dura una sillaba del parlato finto, pausa compresa: quattro al
+/// secondo, il passo di chi parla.
+const SILLABA_S: f64 = 0.25;
+
+/// Le vocali del parlato finto: l'altezza della voce e le due risonanze che
+/// fanno la vocale (a, i, o, e, u), in hertz.
+const VOCALI: [(f64, f64, f64); 5] = [
+    (125.0, 800.0, 1200.0),
+    (160.0, 300.0, 2300.0),
+    (110.0, 500.0, 900.0),
+    (145.0, 500.0, 1900.0),
+    (135.0, 350.0, 700.0),
+];
+
+/// Il suono della prova dell'altoparlante, alla frequenza della voce.
+///
+/// `parlato` falso: una nota ferma (D457), per sentire se da li' esce
+/// qualcosa. Vero: un parlato finto (D460), per misurare se il dispositivo
+/// toglie dal suo microfono quello che esce dal suo altoparlante. Una nota
+/// ferma la toglie anche chi toglie solo il rumore, che e' fermo; una voce
+/// no: cambia sillaba quattro volte al secondo, sale e scende, ha pause, e
+/// occupa la banda di una voce. Non dice niente: sono vocali in fila, fatte
+/// di armoniche, senza un motore vocale.
+pub fn suono_di_prova(parlato: bool, secondi: f64) -> Vec<f32> {
+    let frequenza = nova_portale::voce::FREQUENZA_DELLA_VOCE as f64;
+    let quanti = (secondi * frequenza) as usize;
+    if !parlato {
+        // Sale e scende in un ventesimo di secondo: una nota che parte e
+        // finisce di colpo fa uno schiocco.
+        let rampa = frequenza / 20.0;
+        return (0..quanti)
+            .map(|n| {
+                let bordo = (n.min(quanti - 1 - n) as f64 / rampa).min(1.0);
+                ((n as f64 * NOTA_DELLA_PROVA_HZ * std::f64::consts::TAU / frequenza).sin()
+                    * PICCO_DELLA_PROVA as f64
+                    * bordo) as f32
+            })
+            .collect();
+    }
+    let per_sillaba = (SILLABA_S * frequenza) as usize;
+    // Sette decimi di sillaba sono voce, il resto pausa.
+    let di_voce = per_sillaba * 7 / 10;
+    let mut suono: Vec<f32> = (0..quanti)
+        .map(|n| {
+            let (sillaba, dentro) = (n / per_sillaba, n % per_sillaba);
+            if dentro >= di_voce {
+                return 0.0;
+            }
+            let (altezza, prima, seconda) = VOCALI[sillaba % VOCALI.len()];
+            let t = dentro as f64 / frequenza;
+            // Ogni sillaba sale e scende senza scatti.
+            let bordo = (std::f64::consts::PI * dentro as f64 / di_voce as f64).sin();
+            // Le armoniche fino a 3400 Hz, la banda di una voce al telefono;
+            // piu' forti vicino alle due risonanze della vocale.
+            let mut campione = 0.0;
+            let mut k = 1.0;
+            while k * altezza <= 3400.0 {
+                let f = k * altezza;
+                let peso = 1.0 / (1.0 + ((f - prima) / 150.0).powi(2))
+                    + 0.6 / (1.0 + ((f - seconda) / 200.0).powi(2))
+                    + 0.05;
+                campione += peso * (f * std::f64::consts::TAU * t).sin();
+                k += 1.0;
+            }
+            (campione * bordo) as f32
+        })
+        .collect();
+    let picco = suono.iter().fold(0f32, |m, c| m.max(c.abs()));
+    if picco > 0.0 {
+        for c in &mut suono {
+            *c *= PICCO_DELLA_PROVA / picco;
+        }
+    }
+    suono
+}
+
 /// La prova dell'altoparlante di un dispositivo (D457): una nota, senza
-/// motore vocale, per sentire se la voce di NOVA da li' uscirebbe. Torna
+/// motore vocale, per sentire se la voce di NOVA da li' uscirebbe; o, con
+/// `suono: "parlato"`, un parlato finto (D460: [`suono_di_prova`]). Torna
 /// quanto dura. La chiede il pannello: come gli altri metodi del portale
 /// non e' una capacita'.
 pub async fn suona(id: &str, params: &Value) -> Result<Value, String> {
@@ -241,21 +323,18 @@ pub async fn suona(id: &str, params: &Value) -> Result<Value, String> {
         .and_then(Value::as_f64)
         .unwrap_or(1.0)
         .clamp(0.1, PROVA_PIU_LUNGA_S);
-    let frequenza = nova_portale::voce::FREQUENZA_DELLA_VOCE as f64;
-    let quanti = (secondi * frequenza) as usize;
-    // Sale e scende in un ventesimo di secondo: una nota che parte e finisce
-    // di colpo fa uno schiocco.
-    let rampa = frequenza / 20.0;
-    let nota: Vec<f32> = (0..quanti)
-        .map(|n| {
-            let bordo = (n.min(quanti - 1 - n) as f64 / rampa).min(1.0);
-            ((n as f64 * NOTA_DELLA_PROVA_HZ * std::f64::consts::TAU / frequenza).sin()
-                * 0.4
-                * bordo) as f32
-        })
-        .collect();
-    let durata = bocca.suona_tutto(&nota).await?;
-    Ok(json!({ "suonata": true, "secondi": durata.as_secs_f64(), "nome": bocca.nome }))
+    let parlato = match params.get("suono").and_then(Value::as_str) {
+        None | Some("nota") => false,
+        Some("parlato") => true,
+        Some(altro) => return Err(format!("il suono «{altro}» non c'e': «nota» o «parlato»")),
+    };
+    let durata = bocca.suona_tutto(&suono_di_prova(parlato, secondi)).await?;
+    Ok(json!({
+        "suonata": true,
+        "secondi": durata.as_secs_f64(),
+        "suono": if parlato { "parlato" } else { "nota" },
+        "nome": bocca.nome,
+    }))
 }
 
 /// Rilegge il pannello e accende o spegne il portale. Torna lo stato.
@@ -546,5 +625,80 @@ mod prove {
             let s = scelte(Some(&json!({ "portale": { "porta": porta } })));
             assert_eq!(s.porta, nova_portale::PORTA_DI_SERIE);
         }
+    }
+
+    /// Quanto e' forte un tratto di suono: il valore efficace.
+    fn efficace(tratto: &[f32]) -> f32 {
+        (tratto.iter().map(|c| c * c).sum::<f32>() / tratto.len().max(1) as f32).sqrt()
+    }
+
+    /// Quante volte un tratto di suono cambia segno: sale con la frequenza.
+    fn passaggi_per_lo_zero(tratto: &[f32]) -> usize {
+        tratto
+            .windows(2)
+            .filter(|w| (w[0] < 0.0) != (w[1] < 0.0))
+            .count()
+    }
+
+    /// D457: la nota della prova e' ferma, e non schiocca.
+    #[test]
+    fn la_nota_della_prova_e_ferma() {
+        let nota = suono_di_prova(false, 1.0);
+        assert_eq!(nota.len(), 24_000);
+        assert!(nota[0].abs() < 1e-6 && nota[23_999].abs() < 1e-3);
+        let picco = nota.iter().fold(0f32, |m, c| m.max(c.abs()));
+        assert!((0.39..=0.4).contains(&picco), "{picco}");
+        // Decimo dopo decimo, tolti i bordi, e' forte uguale: 0,4 su radice
+        // di due. E un la a 440 Hz passa per lo zero 88 volte in un decimo.
+        for decimo in 1..9 {
+            let tratto = &nota[decimo * 2400..(decimo + 1) * 2400];
+            assert!((efficace(tratto) - 0.2828).abs() < 0.002, "{decimo}");
+            assert!(
+                (87..=89).contains(&passaggi_per_lo_zero(tratto)),
+                "{decimo}"
+            );
+        }
+        assert!(suono_di_prova(false, 0.0).is_empty());
+    }
+
+    /// D460: il parlato finto non e' fermo. Ha sillabe e pause, ogni sillaba
+    /// sale e scende senza scatti, e da una all'altra cambia: e' quello che
+    /// lo distingue da un rumore, per chi dal microfono toglie i rumori.
+    #[test]
+    fn il_parlato_della_prova_cambia_come_una_voce() {
+        let parlato = suono_di_prova(true, 2.0);
+        assert_eq!(parlato.len(), 48_000);
+        let picco = parlato.iter().fold(0f32, |m, c| m.max(c.abs()));
+        assert!((picco - 0.4).abs() < 1e-4, "{picco}");
+        // Quattro sillabe al secondo: 6000 campioni l'una, 4200 di voce e
+        // 1800 di pausa.
+        let sillabe: Vec<&[f32]> = parlato.chunks(6000).collect();
+        assert_eq!(sillabe.len(), 8);
+        for (n, sillaba) in sillabe.iter().enumerate() {
+            assert!(efficace(&sillaba[1000..3200]) > 0.03, "la sillaba {n} tace");
+            assert!(
+                sillaba[4200..].iter().all(|c| *c == 0.0),
+                "dopo la sillaba {n} non c'e' la pausa"
+            );
+            assert!(
+                sillaba[0].abs() < 1e-6 && sillaba[4199].abs() < 0.01,
+                "la sillaba {n} schiocca"
+            );
+        }
+        // Cinque vocali diverse, poi ricominciano: la sesta sillaba e' la
+        // prima, e fra due vicine cambiano sia la forza sia la frequenza.
+        assert_eq!(sillabe[0], sillabe[5]);
+        for n in 0..4 {
+            let (questa, prossima) = (&sillabe[n][..4200], &sillabe[n + 1][..4200]);
+            let zeri = (passaggi_per_lo_zero(questa), passaggi_per_lo_zero(prossima));
+            assert_ne!(zeri.0, zeri.1, "le sillabe {n} e {} sono uguali", n + 1);
+            assert_ne!(questa, prossima);
+        }
+        // Dentro una sillaba la forza sale e poi scende: al centro e' piu'
+        // forte che ai due capi.
+        let prima = sillabe[0];
+        assert!(efficace(&prima[1700..2500]) > 2.0 * efficace(&prima[..400]));
+        assert!(efficace(&prima[1700..2500]) > 2.0 * efficace(&prima[3800..4200]));
+        assert!(suono_di_prova(true, 0.0).is_empty());
     }
 }

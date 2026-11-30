@@ -40,6 +40,9 @@ pub struct Lontano {
     rubinetto: Mutex<Option<mpsc::Sender<Vec<i16>>>>,
     /// Quanto forte sente adesso: vedi [`Lontano::livello`].
     livello: AtomicU32,
+    /// L'ultimo pezzo diceva che il dispositivo toglie l'eco da se': vedi
+    /// [`Lontano::toglie_l_eco`].
+    senza_eco: AtomicBool,
 }
 
 /// Di quanto cala a ogni pezzo il livello ricordato, se il pezzo nuovo e'
@@ -54,6 +57,18 @@ fn registro() -> &'static Mutex<HashMap<String, Arc<Lontano>>> {
 /// E' arrivato un pezzo dal dispositivo `id`. Se e' il primo l'orecchio
 /// nasce, e torna: chi chiama gli fa partire il ciclo del risveglio.
 pub fn arriva(id: &str, nome: &str, campioni: &[i16]) -> Option<Arc<Lontano>> {
+    arriva_da(id, nome, campioni, false)
+}
+
+/// Come [`arriva`], da un dispositivo che in ogni pezzo dice se dal suo
+/// microfono toglie da se' quello che esce dal suo altoparlante (D460). Vale
+/// l'ultimo pezzo: un dispositivo che smette di dirlo non lo fa piu'.
+pub fn arriva_da(
+    id: &str,
+    nome: &str,
+    campioni: &[i16],
+    toglie_l_eco: bool,
+) -> Option<Arc<Lontano>> {
     let (orecchio, nuovo) = {
         let mut r = registro().lock().unwrap();
         match r.get(id) {
@@ -66,12 +81,14 @@ pub fn arriva(id: &str, nome: &str, campioni: &[i16]) -> Option<Arc<Lontano>> {
                     vivo: AtomicBool::new(true),
                     rubinetto: Mutex::new(None),
                     livello: AtomicU32::new(0f32.to_bits()),
+                    senza_eco: AtomicBool::new(toglie_l_eco),
                 });
                 r.insert(id.to_string(), o.clone());
                 (o, true)
             }
         }
     };
+    orecchio.senza_eco.store(toglie_l_eco, Ordering::Relaxed);
     orecchio.versa(campioni);
     nuovo.then_some(orecchio)
 }
@@ -113,6 +130,15 @@ impl Lontano {
     /// prova), non a decidere cos'e' voce: quello lo fa l'ascolto.
     pub fn livello(&self) -> f32 {
         f32::from_bits(self.livello.load(Ordering::Relaxed))
+    }
+
+    /// Il dispositivo toglie da se' l'eco (D460)? Lo dice lui, pezzo per
+    /// pezzo (`nova_portale::voce::CAMPO_DELL_ECO`): il suo microfono e il suo
+    /// altoparlante sono aperti in modo «comunicazione», e nei pezzi la voce
+    /// di NOVA che esce da li' non c'e'. Decide se dal dispositivo le si puo'
+    /// parlare sopra (`live::si_puo_interrompere`).
+    pub fn toglie_l_eco(&self) -> bool {
+        self.senza_eco.load(Ordering::Relaxed)
     }
 
     fn versa(&self, campioni: &[i16]) {
@@ -236,6 +262,23 @@ mod prove {
         assert!(o.livello() < 0.02, "{}", o.livello());
         chiudi(id);
         assert!(di(id).is_none());
+    }
+
+    /// D460: se toglie l'eco lo dice il dispositivo, e vale l'ultimo pezzo.
+    #[test]
+    fn l_orecchio_ricorda_se_il_dispositivo_toglie_l_eco() {
+        let id = "prova-eco";
+        let o = arriva(id, "tablet", &pezzo(0, false)).unwrap();
+        assert!(!o.toglie_l_eco(), "chi non lo dice non lo fa");
+        assert!(arriva_da(id, "tablet", &pezzo(1, false), true).is_none());
+        assert!(o.toglie_l_eco());
+        arriva_da(id, "tablet", &pezzo(2, false), false);
+        assert!(!o.toglie_l_eco(), "ha smesso di dirlo");
+        chiudi(id);
+        // Un orecchio che nasce da un pezzo che lo dice lo sa da subito.
+        let o = arriva_da(id, "tablet", &pezzo(0, false), true).unwrap();
+        assert!(o.toglie_l_eco());
+        chiudi(id);
     }
 
     #[test]

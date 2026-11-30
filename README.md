@@ -1067,7 +1067,10 @@ lavoro lo fa il PC (D448). Ci sono la porta sul PC e il programma del tablet
 voce ci sono l'orecchio (D455) e la bocca (D457): il microfono del tablet
 arriva al PC, la frase di risveglio vale anche detta al tablet, la
 conversazione e' del dispositivo che l'ha sentita per primo, e la risposta
-esce dal suo altoparlante.
+esce dal suo altoparlante. Su Android il tablet apre l'audio come una
+chiamata, e il sistema toglie dal microfono la voce di NOVA (D460): quando
+il PC vede che non torna piu', le si puo' parlare sopra anche dal tablet,
+se nel pannello e' acceso «Parlarle sopra».
 
 Il programma del tablet e' in Rust, con Tauri come la finestra del PC, e si
 costruisce per Android con l'SDK e l'NDK. Questa e' la versione di prova,

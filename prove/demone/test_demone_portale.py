@@ -479,6 +479,40 @@ try:
               439 <= salite <= 441 and 12000 < max(nota) < 14000, f"{salite} salite, picco {max(nota)}")
     controlla("a chi guarda e basta la voce non arriva: non passa dal bus",
               voce_arrivata(occhio, 2) == [])
+
+    print("\n12. un dispositivo che toglie l'eco da se' lo dice (D460)")
+
+    def riga_del_dispositivo():
+        d.chiedi("ping", ident=30)
+        return [x for x in rpc("portale/stato")["dispositivi"] if x["id"] == ident][0]
+
+    controlla("la nota e' la prova di serie, e lo dice", r.get("suono") == "nota", json.dumps(r))
+    controlla("chi non dice di togliere l'eco non la toglie",
+              riga_sua.get("eco_tolta") is False and riga_del_dispositivo().get("eco_tolta") is False,
+              json.dumps(riga_sua))
+    d.manda({"jsonrpc": "2.0", "method": "voce/pezzo", "params": {**PEZZO, "eco_tolta": True}})
+    controlla("chi lo dice in un pezzo si', e il pannello lo sa",
+              riga_del_dispositivo().get("eco_tolta") is True)
+    d.manda({"jsonrpc": "2.0", "method": "voce/pezzo", "params": {**PEZZO, "eco_tolta": "si"}})
+    controlla("vale l'ultimo pezzo, e solo un si' vero",
+              riga_del_dispositivo().get("eco_tolta") is False)
+    r = rpc("portale/suona", id=ident, secondi=1, suono="parlato")
+    controlla("la prova dell'altoparlante sa anche un parlato finto",
+              r.get("suonata") is True and r.get("suono") == "parlato"
+              and abs(r.get("secondi", 0) - 1.0) < 0.01, json.dumps(r))
+    parlato = voce_arrivata(d)
+    controlla("al dispositivo ne arriva un secondo", len(parlato) == 24000, str(len(parlato)))
+    sillabe = [parlato[i:i + 6000] for i in range(0, 24000, 6000)]
+    controlla("sono quattro sillabe con la pausa dopo, forti il giusto",
+              all(max(map(abs, x[:4200])) > 3000 and not any(x[4200:]) for x in sillabe)
+              and 13000 < max(map(abs, parlato)) < 13200,
+              str([max(map(abs, x[:4200])) for x in sillabe]))
+    salite_per_sillaba = [sum(1 for a, b in zip(x, x[1:]) if a < 0 <= b) for x in sillabe]
+    controlla("e una diversa dall'altra: non e' una nota ferma",
+              len(set(salite_per_sillaba)) == 4, str(salite_per_sillaba))
+    controlla("un suono che non c'e' non parte, e si dice quali ci sono",
+              "«nota» o «parlato»" in errore_di("portale/suona", id=ident, suono="fischio"),
+              errore_di("portale/suona", id=ident, suono="fischio"))
     controlla("un dispositivo che non c'e' non suona, e si dice perche'",
               "non e' collegato" in errore_di("portale/suona", id="nessuno"),
               errore_di("portale/suona", id="nessuno"))
