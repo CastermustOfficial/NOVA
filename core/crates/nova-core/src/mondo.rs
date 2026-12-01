@@ -575,38 +575,54 @@ impl<'a> MondoVero<'a> {
         let prompt = nova_cervelli::cli::prompt_completo(&self.righe(), "");
         // `ultimo:<forma>` diventa il nome piu' recente dell'elenco della CLI,
         // o niente, e allora sceglie lei (D377).
-        let modello = crate::modelli::per_cli(d);
-        let mut args = nova_cervelli::cli::argomenti(&eseguibile, &d.args, &modello);
-        if !d.su_stdin {
-            args.push(prompt.clone());
-        }
-        let u = crate::processo::lancia(
-            &args,
-            if d.su_stdin {
-                Some(prompt.as_str())
-            } else {
-                None
-            },
-            &d.cartella,
-            d.secondi,
-        )
-        .await
-        .map_err(|g| match g {
-            crate::processo::Guaio::Troppo => {
-                nova_cervelli::cli::non_ha_risposto(&d.etichetta, d.secondi)
+        let mut modello = crate::modelli::per_cli(d);
+        let mut riprovato = false;
+        let testo = loop {
+            let mut args = nova_cervelli::cli::argomenti(&eseguibile, &d.args, &modello);
+            if !d.su_stdin {
+                args.push(prompt.clone());
             }
-            crate::processo::Guaio::Muto(e) => format!("{} non e' partita: {e}", d.etichetta),
-        })?;
-        let testo = match nova_cervelli::cli::cosa_ha_detto(&d.etichetta, &u.stdout, &u.stderr) {
-            Ok(t) => t,
-            // La quota finita non e' un guasto (D414): si dice fra quanto
-            // torna, e chi aspetta sa cosa fare.
-            Err(e) if nova_guasti::cervelli::e_limite_uso(&e) => {
-                let secondi = quando_torna(&e).unwrap_or(QUOTA_CLAUDE_S);
-                self.ultima.quota = Some(secondi);
-                return Err(nova_cervelli::cli::quota_finita(&d.etichetta, secondi, &e));
+            let u = crate::processo::lancia(
+                &args,
+                if d.su_stdin {
+                    Some(prompt.as_str())
+                } else {
+                    None
+                },
+                &d.cartella,
+                d.secondi,
+            )
+            .await
+            .map_err(|g| match g {
+                crate::processo::Guaio::Troppo => {
+                    nova_cervelli::cli::non_ha_risposto(&d.etichetta, d.secondi)
+                }
+                crate::processo::Guaio::Muto(e) => format!("{} non e' partita: {e}", d.etichetta),
+            })?;
+            match nova_cervelli::cli::cosa_ha_detto(&d.etichetta, &u.stdout, &u.stderr) {
+                Ok(t) => break t,
+                // La quota finita non e' un guasto (D414): si dice fra
+                // quanto torna, e chi aspetta sa cosa fare.
+                Err(e) if nova_guasti::cervelli::e_limite_uso(&e) => {
+                    let secondi = quando_torna(&e).unwrap_or(QUOTA_CLAUDE_S);
+                    self.ultima.quota = Some(secondi);
+                    return Err(nova_cervelli::cli::quota_finita(&d.etichetta, secondi, &e));
+                }
+                Err(e) => {
+                    // Il modello scelto dal catalogo puo' essere sparito
+                    // dall'elenco della CLI dopo l'ultimo giro (D461): si
+                    // rilegge l'elenco, e se e' cosi' si riprova una volta
+                    // col modello di adesso.
+                    if !riprovato {
+                        if let Some(nuovo) = crate::modelli::dopo_un_rifiuto(d, &modello).await {
+                            riprovato = true;
+                            modello = nuovo;
+                            continue;
+                        }
+                    }
+                    return Err(e);
+                }
             }
-            Err(e) => return Err(e),
         };
         self.sessione
             .messaggi

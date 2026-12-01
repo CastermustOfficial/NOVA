@@ -123,7 +123,12 @@ pub fn istruzioni(lingua: &str) -> String {
          l'utente ti chiede di fermare quello che NOVA sta facendo, chiama {FERMA}. Nella stanza \
          possono esserci altre persone o una televisione: a voci che non parlano con te non \
          rispondere, e non prenderle per un saluto. Mentre aspetti una risposta di NOVA non \
-         chiudere la conversazione, a meno che l'utente non lo chieda a te in modo chiaro.",
+         chiudere la conversazione, a meno che l'utente non lo chieda a te in modo chiaro. Se \
+         NOVA risponde con un errore, di' all'utente che NOVA non ci e' riuscita e riferisci \
+         l'errore com'e', in parole semplici. Non dire che stai sistemando, verificando o \
+         riprovando qualcosa: tu non puoi farlo, e quello che non e' scritto nell'errore non lo \
+         sai. Non richiedere a NOVA la stessa cosa da solo: riprova solo se te lo chiede \
+         l'utente.",
         nome_lingua(lingua),
     )
 }
@@ -843,6 +848,20 @@ mod prove {
             let t = istruzioni(lingua);
             assert!(t.contains("Mentre aspetti una risposta di NOVA non chiudere la conversazione"));
             assert!(t.contains("a voci che non parlano con te non rispondere"));
+        }
+    }
+
+    /// D461: il primo dicembre, a ogni errore di NOVA il modello diceva di
+    /// star sistemando «un disallineamento nei collegamenti interni». Non
+    /// stava facendo niente, e l'errore diceva un'altra cosa.
+    #[test]
+    fn le_istruzioni_dicono_di_riferire_un_errore_senza_inventare() {
+        for lingua in ["it", "en"] {
+            let t = istruzioni(lingua);
+            assert!(t.contains("Se NOVA risponde con un errore"));
+            assert!(t.contains("riferisci l'errore com'e'"));
+            assert!(t.contains("Non dire che stai sistemando, verificando o riprovando qualcosa"));
+            assert!(t.contains("riprova solo se te lo chiede l'utente"));
         }
     }
 

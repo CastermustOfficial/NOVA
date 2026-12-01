@@ -90,15 +90,31 @@ casa = tempfile.mkdtemp(prefix="nova-cli-")
 # danno un errore — danno una CLI che risponde peggio senza saper dire perche'.
 TRACCIA = Path(casa) / "ricevuto.jsonl"
 FINTA = Path(casa) / "finta_cli.py"
+# I modelli che la CLI finta dice di avere, quando il file c'e' (D461): con
+# `models` li elenca, e un `--model` che non e' fra quelli lo rifiuta.
+ELENCO = Path(casa) / "elenco_modelli.txt"
 FINTA.write_text(
-    "import json, sys\n"
-    "prompt = sys.stdin.buffer.read().decode('utf-8')\n"
-    "with open(r'" + str(TRACCIA) + "', 'a', encoding='utf-8') as f:\n"
-    "    f.write(json.dumps({'argv': sys.argv[1:], 'prompt': prompt},\n"
-    "                       ensure_ascii=False) + '\\n')\n"
+    "import json, os, sys\n"
+    "elenco = r'" + str(ELENCO) + "'\n"
+    "modelli = open(elenco, encoding='utf-8').read().split() if os.path.isfile(elenco) else None\n"
+    "def traccia(prompt):\n"
+    "    with open(r'" + str(TRACCIA) + "', 'a', encoding='utf-8') as f:\n"
+    "        f.write(json.dumps({'argv': sys.argv[1:], 'prompt': prompt},\n"
+    "                           ensure_ascii=False) + '\\n')\n"
+    "if sys.argv[1:2] == ['models']:\n"
+    "    traccia('')\n"
+    "    print('Fetching available models...')\n"
+    "    print('\\n'.join(m + '\\tModello finto' for m in (modelli or [])))\n"
+    "    raise SystemExit(0)\n"
+    "traccia(sys.stdin.buffer.read().decode('utf-8'))\n"
     "if '--fai-finta-di-morire' in sys.argv:\n"
     "    sys.stderr.write('manca la chiave')\n"
     "    raise SystemExit(1)\n"
+    "if modelli is not None and '--model' in sys.argv:\n"
+    "    chiesto = sys.argv[sys.argv.index('--model') + 1]\n"
+    "    if chiesto not in modelli:\n"
+    "        sys.stderr.write('error: invalid model selection: ' + chiesto)\n"
+    "        raise SystemExit(1)\n"
     "print('Ho risposto io, la CLI.')\n",
     encoding="utf-8")
 
@@ -109,7 +125,7 @@ def ricevuti() -> list[dict]:
     return [json.loads(r) for r in TRACCIA.read_text(encoding="utf-8").splitlines() if r]
 
 
-def configura(spec: dict, brain: str = "finta") -> None:
+def configura(spec: dict, brain: str = "finta", modello: str = "modello-di-prova") -> None:
     (Path(casa) / "NOVA" / "config.json").write_text(json.dumps({
         "system_prompt": "Sei NOVA di prova. Utente: {user}.",
         # Una porta chiusa apposta: se il turno ripiegasse sull'HTTP invece
@@ -123,7 +139,7 @@ def configura(spec: dict, brain: str = "finta") -> None:
             "cli": {"finta": spec},
             "routing": {
                 "scala": ["primo"],
-                "tiers": {"primo": {"brain": brain, "model": "modello-di-prova"}},
+                "tiers": {"primo": {"brain": brain, "model": modello}},
                 "escalation_automatica": False,
             },
         },
@@ -240,6 +256,75 @@ try:
               "manca la chiave" in detto,
               "buttare stderr lascerebbe un errore che non dice niente: "
               + detto[:250])
+
+    print("\n8. un modello sparito dall'elenco della CLI si scopre, e il turno riprova (D461)")
+    # Il primo dicembre Antigravity ha tolto i modelli Flash: il catalogo,
+    # che si rifa' una volta al giorno, aveva ancora quello vecchio, e ogni
+    # turno falliva in due secondi.
+    CATALOGO = Path(casa) / "NOVA" / "modelli.json"
+
+    def catalogo(modelli):
+        CATALOGO.write_text(json.dumps({"quando": int(time.time()),
+                                        "elenchi": {sys.executable: modelli}}), encoding="utf-8")
+
+    def con_elenco(modello):
+        configura({"binary": sys.executable, "args": [str(FINTA), "--model", "{model}"],
+                   "elenco_modelli": [str(FINTA), "models"], "etichetta": "Finta", "timeout": 60},
+                  modello=modello)
+
+    def lanci_da(quanti_prima):
+        return [x["argv"] for x in ricevuti()[quanti_prima:]]
+
+    catalogo(["finto-1-rapido"])
+    ELENCO.write_text("finto-2-rapido\nfinto-2-lento\n", encoding="utf-8")
+    con_elenco("ultimo:finto-*-rapido")
+    prima = len(ricevuti())
+    with CoreClient(endpoint, timeout=90) as c:
+        detto = turno(c, testo="ci sei ancora?", sessione="quarta")
+    controlla("il turno risponde lo stesso", "Ho risposto io, la CLI." in detto, detto[:300])
+    controlla("ha provato col modello del catalogo, riletto l'elenco, e riprovato con quello di adesso",
+              lanci_da(prima) == [["--model", "finto-1-rapido"], ["models"], ["--model", "finto-2-rapido"]],
+              str(lanci_da(prima)))
+    controlla("e il catalogo adesso ha l'elenco nuovo",
+              json.loads(CATALOGO.read_text(encoding="utf-8"))["elenchi"][sys.executable]
+              == ["finto-2-rapido", "finto-2-lento"], CATALOGO.read_text(encoding="utf-8")[:200])
+    prima = len(ricevuti())
+    with CoreClient(endpoint, timeout=90) as c:
+        detto = turno(c, testo="e adesso?", sessione="quarta")
+    controlla("il turno dopo parte subito col modello giusto",
+              "Ho risposto io, la CLI." in detto and lanci_da(prima) == [["--model", "finto-2-rapido"]],
+              str(lanci_da(prima)))
+    # Se di quella forma non ce n'e' piu' nessuno, sceglie la CLI.
+    catalogo(["finto-2-rapido"])
+    ELENCO.write_text("finto-3-lento\n", encoding="utf-8")
+    prima = len(ricevuti())
+    with CoreClient(endpoint, timeout=90) as c:
+        detto = turno(c, testo="e senza nessun rapido?", sessione="quinta")
+    controlla("senza piu' un modello di quella forma, la CLI parte senza modello",
+              "Ho risposto io, la CLI." in detto
+              and lanci_da(prima) == [["--model", "finto-2-rapido"], ["models"], []], str(lanci_da(prima)))
+    # Un modello che c'e' ancora: il guasto e' un altro, e non si riprova.
+    catalogo(["finto-3-lento"])
+    configura({"binary": sys.executable,
+               "args": [str(FINTA), "--fai-finta-di-morire", "--model", "{model}"],
+               "elenco_modelli": [str(FINTA), "models"], "etichetta": "Finta", "timeout": 60},
+              modello="ultimo:finto-*-lento")
+    prima = len(ricevuti())
+    with CoreClient(endpoint, timeout=90) as c:
+        detto = turno(c, testo="e se muori?", sessione="sesta")
+    controlla("un guasto col modello che c'e' ancora resta un guasto, senza un secondo giro",
+              "manca la chiave" in detto
+              and lanci_da(prima) == [["--fai-finta-di-morire", "--model", "finto-3-lento"], ["models"]],
+              detto[:200] + " " + str(lanci_da(prima)))
+    # Un nome scritto dall'utente e' una sua scelta: non lo si cambia.
+    con_elenco("finto-1-rapido")
+    prima = len(ricevuti())
+    with CoreClient(endpoint, timeout=90) as c:
+        detto = turno(c, testo="e col nome scritto a mano?", sessione="settima")
+    controlla("un modello scritto per nome non si sostituisce: l'errore arriva com'e'",
+              "invalid model selection: finto-1-rapido" in detto
+              and lanci_da(prima) == [["--model", "finto-1-rapido"]],
+              detto[:200] + " " + str(lanci_da(prima)))
 
 finally:
     processo.terminate()

@@ -485,6 +485,22 @@ pub fn avvia_lontano(
     });
 }
 
+/// Quanto si aspetta prima di riascoltare un microfono che in tutta una
+/// finestra d'ascolto non ha consegnato niente; `None` se quel silenzio non
+/// e' un microfono muto, e si riascolta subito.
+///
+/// Il microfono del PC che consegna zero e' muto davvero (il braccetto delle
+/// cuffie alzato): lo si dice una volta e lo si guarda ogni cinque secondi.
+/// Un dispositivo no (D461). Da quando il tablet apre l'audio come una
+/// chiamata (D460) il suo sistema toglie anche i rumori, e una stanza che
+/// tace arriva come silenzio vero: il primo dicembre, in meno di quattro
+/// minuti, il suo orecchio e' stato preso per muto quattro volte, e dopo
+/// ogni finestra di silenzio per cinque secondi non ha ascoltato. Chi lo
+/// chiamava in quei secondi doveva ripetere.
+fn pausa_del_microfono_muto(del_pc: bool) -> Option<std::time::Duration> {
+    del_pc.then_some(std::time::Duration::from_secs(5))
+}
+
 /// Il ciclo di un orecchio: ascolta una frase, la trascrive, e decide.
 async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBuf) {
     let s = stato();
@@ -697,6 +713,12 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
             }
             Ok(Err(e)) => {
                 if let Some(m) = e.downcast_ref::<nova_voce::MicrofonoMuto>() {
+                    let Some(pausa) = pausa_del_microfono_muto(del_pc) else {
+                        // Un dispositivo che ha consegnato solo silenzio non
+                        // e' muto: si torna subito ad ascoltarlo (D461).
+                        tracing::debug!(errore = %m, "il dispositivo ha consegnato solo silenzio");
+                        continue;
+                    };
                     // Non conta come errore: spegnere il risveglio qui
                     // vorrebbe dire che chi abbassa il braccetto e chiama
                     // NOVA non ottiene niente, e non puo' sapere perche'.
@@ -713,7 +735,7 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
                             );
                         }
                     }
-                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    tokio::time::sleep(pausa).await;
                     continue;
                 }
                 errori_di_fila += 1;
@@ -872,6 +894,18 @@ mod prove {
         assert!(!fermata_nuova(dopo(1)));
         assert!(!fermata_nuova(dopo(2)));
         assert!(fermata_nuova(t0 + STESSA_FERMATA));
+    }
+
+    /// D461: il microfono del PC che non consegna niente si riguarda ogni
+    /// cinque secondi; un dispositivo che ha consegnato silenzio si riascolta
+    /// subito, senza un momento in cui chi lo chiama non e' sentito.
+    #[test]
+    fn un_dispositivo_che_consegna_silenzio_si_riascolta_subito() {
+        assert_eq!(
+            pausa_del_microfono_muto(true),
+            Some(std::time::Duration::from_secs(5))
+        );
+        assert_eq!(pausa_del_microfono_muto(false), None);
     }
 
     #[test]

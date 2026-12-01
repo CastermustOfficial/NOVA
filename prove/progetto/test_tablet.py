@@ -841,6 +841,29 @@ controlla("e la prova dell'altoparlante ha un parlato finto, per misurare quanto
           "pub fn suono_di_prova(parlato: bool, secondi: f64) -> Vec<f32> {" in PORTALE_RS
           and 'Some("parlato") => true,' in PORTALE_RS and "const SILLABA_S: f64 = 0.25;" in PORTALE_RS)
 
+print("\n20. una stanza che tace non e' un microfono muto, e un errore di NOVA si dice com'e' (D461)")
+# Il primo dicembre, prima conversazione di Gio col tablet che toglie l'eco:
+# nella stanza silenziosa il suo orecchio veniva preso per muto e per cinque
+# secondi non ascoltava; e a ogni errore del cervello la voce si inventava
+# un lavoro di riparazione, mentre il registro non diceva quale errore.
+RISVEGLIO_RS = (CRATES / "nova-core" / "src" / "risveglio.rs").read_text(encoding="utf-8")
+LIVE_RS = (CRATES / "nova-core" / "src" / "live.rs").read_text(encoding="utf-8")
+NOVA_LIVE = (CRATES / "nova-live" / "src" / "lib.rs").read_text(encoding="utf-8")
+ciclo = RISVEGLIO_RS[RISVEGLIO_RS.index("async fn ciclo("):RISVEGLIO_RS.index("#[cfg(test)]")]
+controlla("un dispositivo che ha consegnato solo silenzio si riascolta subito, senza la pausa del microfono muto",
+          "del_pc.then_some(std::time::Duration::from_secs(5))" in RISVEGLIO_RS
+          and re.search(r"let Some\(pausa\) = pausa_del_microfono_muto\(del_pc\) else \{[^}]*continue;\s*\};", ciclo)
+          is not None
+          and "tokio::time::sleep(pausa).await;" in ciclo
+          and "from_secs(5)" not in ciclo)
+controlla("perche' NOVA non ha risposto resta nel registro: la prima riga dell'errore, accorciata",
+          'motivo = %motivo_per_il_registro(&e),' in LIVE_RS
+          and "\"dal vivo: NOVA non ci e' riuscita\"" in LIVE_RS
+          and "const CARATTERI_DEL_MOTIVO: usize = 200;" in LIVE_RS)
+controlla("e la voce ha l'ordine di riferire l'errore, non di inventarsi una riparazione",
+          "Se \\\n         NOVA risponde con un errore" in NOVA_LIVE
+          and "Non dire che stai sistemando, verificando o \\\n         riprovando qualcosa" in NOVA_LIVE)
+
 print(f"\n{passati} passati, {len(falliti)} falliti")
 for x in falliti:
     print("  FALLITO:", x)

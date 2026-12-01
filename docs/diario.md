@@ -12424,3 +12424,31 @@ l'ordine rovescio del solito, e l'ho fatto sapendolo: la stessa copia e'
 poi passata dalle suite prima del commit.
 
 Resta la prova vera, che non posso fare io: Gio che le parla sopra.
+
+## 1 dicembre 2026 — «Un piccolo errore tecnico»
+
+Gio prova il tablet la sera, e mi incolla la conversazione. Chiede la
+posta; NOVA dice che controlla, poi che non riesce. Chiede perche'; NOVA
+dice che sta ripristinando «i collegamenti interni». Lui, da programmatore,
+suggerisce l'accelerazione hardware di Chrome; NOVA dice che la sta
+verificando. Alla fine Gio conclude che ha fatto un casino lui, e chiude.
+
+Non l'aveva fatto lui, e NOVA non stava verificando niente. Antigravity
+quel giorno ha tolto i modelli Flash; NOVA l'elenco dei modelli lo legge
+una volta al giorno, e per il resto della giornata ha chiesto un modello
+che non c'era piu'. Ogni richiesta falliva in due secondi. La voce
+riceveva l'errore e, invece di dirlo, raccontava una riparazione.
+
+Il registro non mi ha aiutato: nove righe con scritto «errore», e nessuna
+con scritto quale. L'avevo fatto io due giorni prima, per sapere perche'
+una conversazione si chiude, e mi ero fermato al si' o no. Per saperlo ho
+fatto a NOVA una domanda di prova, e l'errore e' arrivato per intero.
+
+Leggendo ho trovato anche un guaio mio di ieri. Il tablet che toglie
+l'eco toglie anche i rumori, e una stanza zitta gli arriva come zero. Il
+PC, uno zero, lo prende per un microfono spento, e aspetta cinque secondi.
+Quello zero l'avevo visto nelle misure e mi era piaciuto.
+
+La parte buona: Gio le ha parlato sopra una volta, e si e' fermata. Da
+sola non si e' interrotta mai. L'eco che resta con una voce vera pero' e'
+venti volte quella del mio parlato finto, e tocca la soglia.

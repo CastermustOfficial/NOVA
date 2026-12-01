@@ -3593,3 +3593,64 @@ Non si e' perso niente.
 La regola: nella copia dove c'e' del lavoro non committato non si usano
 `stash`, `reset` o `checkout` per curiosita'. Per confrontare con la copia
 di prima c'e' `git show HEAD:file`, o una copia di lavoro a parte.
+
+## Lo zero che mi era piaciuto
+
+Misurando l'eco del tablet (D460) ho visto che, con l'audio aperto come
+una chiamata, a stanza ferma il microfono dava zero: prima dava 0,004. L'ho
+preso per una buona notizia, un microfono piu' pulito, e sono andato
+avanti. Non mi sono chiesto chi altro guardava quel numero. Lo guardava il
+ciclo del risveglio: per lui un microfono che in una finestra intera da'
+zero e' un microfono spento, e prima di riascoltarlo aspetta cinque
+secondi. Ho creduto che un valore migliore fosse migliore per tutti.
+
+Me ne sono accorto il giorno dopo, leggendo il registro per un altro
+guasto: quattro avvisi di «microfono muto» in quattro minuti, dal tablet,
+in una stanza dove non parlava nessuno. In quei cinque secondi chi diceva
+«Nova» non veniva sentito.
+
+Corretto col D461: la pausa del microfono muto vale solo per il PC.
+
+La regola: quando una misura cambia di molto, anche in meglio, si cerca
+chi la legge. Un numero che passa da «poco» a «zero» attraversa quasi
+sempre la soglia di qualcuno.
+
+## «Errore: si'», e nient'altro
+
+Nel conto della conversazione dal vivo (D459) ho scritto, per ogni
+risposta di NOVA, se era un errore. Non quale. Il conto l'avevo fatto dopo
+una conversazione di cui non si capiva chi l'avesse chiusa, e avevo in
+testa quella domanda; e avevo in testa di non scrivere nel registro le
+parole di chi parla. L'errore di un programma che non parte non e' una
+parola di chi parla, ma l'ho lasciato fuori con tutto il resto. Ho creduto
+che sapere che qualcosa e' andato storto bastasse a capire cosa.
+
+Me ne sono accorto il primo dicembre: nove richieste fallite, nove righe
+con `errore=true`, e per sapere perche' ho dovuto rifare io una domanda al
+cervello di NOVA. Intanto Gio si era convinto di aver rotto lui qualcosa.
+
+Corretto col D461: nel registro va anche il motivo, la prima riga
+dell'errore.
+
+La regola: di un errore si scrive il motivo, sempre. Quello che non si
+scrive sono le parole delle persone; un messaggio d'errore e' un fatto, e
+senza quello il registro dice solo che bisogna rifare la prova.
+
+## Un elenco riletto una volta al giorno
+
+Il catalogo dei modelli (D377) sceglie per ogni gradino il modello piu'
+recente, e si rifa' una volta al giorno. Quando l'ho fatto ho pensato ai
+modelli che arrivano: un giorno di ritardo su un modello nuovo non fa
+male. Non ho pensato a quelli che se ne vanno. Il primo dicembre
+Antigravity ha tolto i modelli Flash, e fino al giro dopo NOVA ha chiesto
+un modello che non c'era: ogni turno fallito, per un pomeriggio, e sarebbe
+stato per un giorno. Ho creduto che un elenco potesse solo crescere.
+
+Se n'e' accorto Gio, perche' NOVA non faceva piu' niente.
+
+Corretto col D461: quando una CLI rifiuta il modello del catalogo l'elenco
+si rilegge subito, e il turno riprova.
+
+La regola: una cosa che si tiene in copia puo' cambiare in tutti e due i
+versi. Per ogni copia ci si chiede cosa succede se l'originale perde un
+pezzo, e chi se ne accorge.

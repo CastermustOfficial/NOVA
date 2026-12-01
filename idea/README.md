@@ -954,7 +954,22 @@ persona che le parla sopra, dopo che il tablet ha tolto l'eco, non e'
 misurato. *Perche'.* Troppo alta, bisogna alzare la voce per fermarla;
 troppo bassa, a volume massimo si interrompe da sola. *Cosa costerebbe.*
 Leggere il conto che la guardia lascia nel registro dopo le prime
-conversazioni di Gio, e spostare un numero.
+conversazioni di Gio, e spostare un numero. La prima, il primo dicembre:
+una interruzione riuscita e nessuna da sola, ma l'eco rimasta e' arrivata
+a 0,010, cioe' alla soglia; con una voce vera resta venti volte l'eco del
+parlato finto. Serve sapere anche quanto forte arriva chi le parla sopra:
+il conto oggi dice quanti pezzi sono passati, non quanto erano forti.
+
+**Un gradino che fallisce subito sale al successivo.** *Cosa.* Il primo
+dicembre il gradino «rapido» falliva in due secondi a ogni turno (un
+modello sparito, D461), e sotto c'era il gradino «difficile», pronto. Il
+turno non e' salito: ha detto l'errore. Per un errore che non dipende
+dalla domanda (il programma non parte, il modello non c'e') si potrebbe
+salire da soli, dicendolo. *Perche'.* Chi parla a NOVA vuole la risposta;
+quale motore l'ha data gli interessa dopo. *Cosa costerebbe.* Distinguere
+gli errori che vale la pena di portare al gradino sopra da quelli che no
+(la quota, un rifiuto), e un gradino sopra che pesa sulla quota: lo decide
+Gio.
 
 **Quanto consuma il tablet in modo «comunicazione».** *Cosa.* Con l'audio
 aperto come una chiamata (D460) il sistema del tablet tiene alto il

@@ -443,6 +443,50 @@ pub async fn aggiorna_adesso(cfg: &Value) -> Catalogo {
     c
 }
 
+/// L'elenco dei modelli di una CLI, riletto adesso, se il modello `usato`
+/// non c'e' piu' (D461). `None` in tutti gli altri casi: il modello non era
+/// stato scelto dal catalogo (un nome scritto dall'utente resta una sua
+/// scelta), la CLI un elenco non lo da' o non si legge, o il modello c'e'
+/// ancora, e allora la CLI ha fallito per un'altra ragione.
+pub async fn elenco_senza(
+    l: &dyn Lancia,
+    d: &nova_cervelli::cli::Dichiarata,
+    usato: &str,
+) -> Option<Vec<String>> {
+    if usato.is_empty() || m::famiglia(&d.modello).is_none() || d.elenco_modelli.is_empty() {
+        return None;
+    }
+    let exe = crate::processo::trova(&d.binario);
+    if exe.is_empty() {
+        return None;
+    }
+    let mut args = vec![exe];
+    args.extend(d.elenco_modelli.iter().cloned());
+    let elenco = m::elenco(&l.lancia(&args, None).await.ok()?);
+    (!elenco.is_empty() && !elenco.iter().any(|n| n == usato)).then_some(elenco)
+}
+
+/// Una CLI ha fallito un turno col modello `usato`, che il catalogo aveva
+/// scelto per lei: se quel modello dal suo elenco e' sparito, il catalogo
+/// si aggiorna subito e torna il modello con cui riprovare (vuoto: sceglie
+/// la CLI). `None`: riprovare non serve.
+///
+/// Il catalogo si rifa' una volta al giorno. Il primo dicembre Antigravity
+/// ha tolto i modelli Flash dopo il giro dell'una di notte: alle sei di
+/// sera il gradino «rapido» chiedeva ancora `gemini-3.8-flash-high`, e ogni
+/// turno e' fallito in due secondi finche' il catalogo non e' stato rifatto
+/// a mano.
+pub async fn dopo_un_rifiuto(d: &nova_cervelli::cli::Dichiarata, usato: &str) -> Option<String> {
+    let elenco = elenco_senza(&Vero::default(), d, usato).await?;
+    let mut c = leggi();
+    c.elenchi.insert(d.binario.clone(), elenco);
+    scrivi(&c);
+    let nuovo = per_cli_da(&c, d);
+    tracing::warn!(cli = %d.nome, sparito = %usato, adesso = %nuovo,
+                   "il modello scelto non e' piu' nell'elenco della CLI: catalogo aggiornato");
+    Some(nuovo)
+}
+
 fn ritardo() -> std::time::Duration {
     std::time::Duration::from_secs(
         std::env::var("NOVA_MODELLI_RITARDO_S")
@@ -630,6 +674,69 @@ mod prove {
         assert_eq!(c.disponibili.get("antigravity"), Some(&false));
         let (c, _) = aggiorna(&f, "", &[], &[con("/non/esiste/agy")], true, 1000).await;
         assert_eq!(c.disponibili.get("antigravity"), Some(&false));
+    }
+
+    /// D461: quando una CLI fallisce col modello del catalogo, si rilegge
+    /// il suo elenco; conta solo se quel modello e' sparito.
+    #[tokio::test]
+    async fn un_modello_sparito_dall_elenco_si_scopre_rileggendolo() {
+        let qui = std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let cli = |modello: &str, elenco: &[&str]| {
+            let mut d = nova_cervelli::cli::dichiarata(
+                "antigravity",
+                &serde_json::json!({"binary": qui, "elenco_modelli": elenco}),
+            );
+            d.modello = modello.to_string();
+            d
+        };
+        let scelta = cli("ultimo:gemini-*-flash-high", &["models"]);
+        let mut f = finto();
+        // Antigravity il primo dicembre: i Flash non ci sono piu'.
+        f.elenco =
+            "Fetching available models...\ngemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n\
+                    gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n";
+        let nuovo = elenco_senza(&f, &scelta, "gemini-3.8-flash-high").await;
+        assert_eq!(
+            nuovo,
+            Some(vec![
+                "gemini-4-hydrogen-high".to_string(),
+                "gemini-4-hydrogen-low".to_string()
+            ])
+        );
+        // Con l'elenco nuovo un Flash non c'e': sceglie la CLI.
+        let mut c = Catalogo::default();
+        c.elenchi.insert(scelta.binario.clone(), nuovo.unwrap());
+        assert_eq!(per_cli_da(&c, &scelta), "");
+        // Il modello c'e' ancora: la CLI ha fallito per un'altra ragione.
+        assert_eq!(
+            elenco_senza(&f, &scelta, "gemini-4-hydrogen-low").await,
+            None
+        );
+        // Un elenco che non si legge non dice niente.
+        f.elenco = "Fetching available models...\n";
+        assert_eq!(
+            elenco_senza(&f, &scelta, "gemini-3.8-flash-high").await,
+            None
+        );
+        // Senza un modello chiesto, con un nome scritto dall'utente o con
+        // una CLI senza elenco, non si chiede nemmeno.
+        let chiesti_prima = f.chiesti.lock().unwrap().len();
+        f.elenco = "gemini-4-hydrogen-high\n";
+        assert_eq!(elenco_senza(&f, &scelta, "").await, None);
+        let scritto = cli("gemini-3.8-flash-high", &["models"]);
+        assert_eq!(
+            elenco_senza(&f, &scritto, "gemini-3.8-flash-high").await,
+            None
+        );
+        let senza = cli("ultimo:gemini-*-flash-high", &[]);
+        assert_eq!(
+            elenco_senza(&f, &senza, "gemini-3.8-flash-high").await,
+            None
+        );
+        assert_eq!(f.chiesti.lock().unwrap().len(), chiesti_prima);
     }
 
     #[test]

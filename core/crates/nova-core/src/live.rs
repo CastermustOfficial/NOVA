@@ -251,6 +251,29 @@ impl Mani for ManiDiNova {
     }
 }
 
+/// Quanto di un errore di NOVA finisce nel registro, al piu'.
+const CARATTERI_DEL_MOTIVO: usize = 200;
+
+/// Perche' NOVA non ha potuto rispondere, per il registro (D461): la prima
+/// riga dell'errore, accorciata. E' quello che dice il cervello o il
+/// programma che non e' partito («il modello tale non c'e'», «la quota e'
+/// finita»), non quello che si dice in casa: senza, il primo dicembre nove
+/// richieste di fila sono fallite e nel registro c'era scritto solo che
+/// erano fallite.
+fn motivo_per_il_registro(errore: &str) -> String {
+    let riga = errore
+        .lines()
+        .map(str::trim)
+        .find(|r| !r.is_empty())
+        .unwrap_or("");
+    if riga.chars().count() <= CARATTERI_DEL_MOTIVO {
+        return riga.to_string();
+    }
+    let mut corta: String = riga.chars().take(CARATTERI_DEL_MOTIVO).collect();
+    corta.push('…');
+    corta
+}
+
 /// Il risultato di una funzione di NOVA, pronto da mandare.
 struct Risultato {
     chiamata: nova_live::Chiamata,
@@ -557,7 +580,13 @@ async fn conversa_dentro(
                                             tokio::spawn(async move {
                                                 let valore = match mani.chiedi(&r).await {
                                                     Ok(risposta) => json!({ "risposta": risposta }),
-                                                    Err(e) => json!({ "errore": e }),
+                                                    Err(e) => {
+                                                        tracing::warn!(
+                                                            motivo = %motivo_per_il_registro(&e),
+                                                            "dal vivo: NOVA non ci e' riuscita"
+                                                        );
+                                                        json!({ "errore": e })
+                                                    }
                                                 };
                                                 if tx.send(Risultato { chiamata: c, valore }).is_err() {
                                                     // La conversazione e' finita prima (un errore, la linea
@@ -1487,6 +1516,29 @@ mod prove {
             compito.await.unwrap();
             assert!(al_server.recv().await.is_none());
         }
+    }
+
+    /// D461: del perche' NOVA non ha risposto nel registro va la prima riga,
+    /// accorciata: il fatto, non un racconto.
+    #[test]
+    fn di_un_errore_di_nova_nel_registro_va_la_prima_riga() {
+        let errore = "Antigravity (Google) non ha prodotto output. error: invalid model \
+                      selection\nAvailable models:\n  Gemini 4 Hydrogen (High)";
+        assert_eq!(
+            motivo_per_il_registro(errore),
+            "Antigravity (Google) non ha prodotto output. error: invalid model selection"
+        );
+        assert_eq!(
+            motivo_per_il_registro("\n\n  la quota e' finita  \n"),
+            "la quota e' finita"
+        );
+        assert_eq!(motivo_per_il_registro(""), "");
+        let lungo = "è".repeat(CARATTERI_DEL_MOTIVO + 50);
+        let corto = motivo_per_il_registro(&lungo);
+        assert_eq!(corto.chars().count(), CARATTERI_DEL_MOTIVO + 1);
+        assert!(corto.ends_with('…'));
+        let giusto = "a".repeat(CARATTERI_DEL_MOTIVO);
+        assert_eq!(motivo_per_il_registro(&giusto), giusto);
     }
 
     #[test]
