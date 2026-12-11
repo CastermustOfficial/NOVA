@@ -12452,3 +12452,33 @@ Quello zero l'avevo visto nelle misure e mi era piaciuto.
 La parte buona: Gio le ha parlato sopra una volta, e si e' fermata. Da
 sola non si e' interrotta mai. L'eco che resta con una voce vera pero' e'
 venti volte quella del mio parlato finto, e tocca la soglia.
+
+## 11 dicembre 2026 — Dove vanno sette secondi
+
+Gio ferma il tablet e dice di riprendere da dove eravamo: ottimizzazioni,
+migliorie. Gli propongo quattro cose, lui dice tutte, in ordine, e ne
+aggiunge undici: nomi di programmi e di skill da segnare come strumenti
+possibili. Li ho letti uno per uno e scritti in `idea/`. Quasi tutti si
+offrono come server MCP, e NOVA quella porta l'ha costruita e non l'ha
+ancora aperta: prima serve la difesa da quello che ci entra.
+
+La prima delle quattro e' la velocita'. Una domanda da niente, sette
+secondi. Prima di toccare il codice ho lanciato Antigravity da sola, come
+la lancia NOVA: sette secondi. Con tre modelli diversi: sei, sei, sei. Il
+tempo non era nostro e non era del modello: era di un programma che a ogni
+domanda nasce, si presenta a Google, si prepara, risponde e muore.
+
+Nel suo aiuto c'e' un modo per non farlo morire: una riga per domanda,
+dentro lo stesso programma. Come si scrive quella riga non c'e' scritto, e
+l'ho trovata chiedendoglielo: a ogni tentativo sbagliato rispondeva con un
+errore un po' piu' preciso. Tenuta accesa, la seconda domanda costa quattro
+secondi e mezzo invece di sette, e non devo piu' rimandarle la
+conversazione ogni volta.
+
+Costa 200 MB finche' e' accesa, quindi si spegne dopo dieci minuti che
+nessuno parla. E se qualcuno ferma NOVA a meta' di una risposta, lei cade
+con la risposta: un programma che agisce sul computer senza nessuno che lo
+aspetta e' la cosa da non lasciare mai in giro.
+
+Misurando ho trovato anche che l'accesso di Claude Code era scaduto, e che
+NOVA non lo sapeva. Detto a Gio: lo deve rifare lui.

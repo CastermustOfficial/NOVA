@@ -507,6 +507,12 @@ impl<'a> MondoVero<'a> {
             }
             fuori.push(m);
         }
+        // La CLI accesa (D462) conta i messaggi che ha visto: se dalla testa
+        // ne sono usciti, il suo conto scende con loro.
+        let tolti = vecchi.len().saturating_sub(fuori.len());
+        if let Some(a) = self.sessione.accesa.as_mut() {
+            a.visti = a.visti.saturating_sub(tolti).max(1);
+        }
         self.sessione.messaggi = fuori;
     }
 
@@ -577,29 +583,22 @@ impl<'a> MondoVero<'a> {
         // o niente, e allora sceglie lei (D377).
         let mut modello = crate::modelli::per_cli(d);
         let mut riprovato = false;
+        // Una CLI che sa restare accesa, in una conversazione che la tiene,
+        // non riparte da zero a ogni domanda (D462).
+        let accesa = self.sessione.tieni_accesa && !d.accesa.is_empty();
+        if !accesa {
+            // Se ce n'era una accesa e adesso non la si vuole piu' (il campo
+            // tolto dalla dichiarazione), non resta li' ad aspettare.
+            self.sessione.accesa = None;
+        }
         let testo = loop {
-            let mut args = nova_cervelli::cli::argomenti(&eseguibile, &d.args, &modello);
-            if !d.su_stdin {
-                args.push(prompt.clone());
-            }
-            let u = crate::processo::lancia(
-                &args,
-                if d.su_stdin {
-                    Some(prompt.as_str())
-                } else {
-                    None
-                },
-                &d.cartella,
-                d.secondi,
-            )
-            .await
-            .map_err(|g| match g {
-                crate::processo::Guaio::Troppo => {
-                    nova_cervelli::cli::non_ha_risposto(&d.etichetta, d.secondi)
-                }
-                crate::processo::Guaio::Muto(e) => format!("{} non e' partita: {e}", d.etichetta),
-            })?;
-            match nova_cervelli::cli::cosa_ha_detto(&d.etichetta, &u.stdout, &u.stderr) {
+            let detto = if accesa {
+                self.chiedi_alla_cli_accesa(d, &eseguibile, &modello)
+                    .await?
+            } else {
+                Self::lancia_la_cli(d, &eseguibile, &modello, &prompt).await?
+            };
+            match detto {
                 Ok(t) => break t,
                 // La quota finita non e' un guasto (D414): si dice fra
                 // quanto torna, e chi aspetta sa cosa fare.
@@ -627,10 +626,108 @@ impl<'a> MondoVero<'a> {
         self.sessione
             .messaggi
             .push(json!({ "role": "assistant", "content": testo }));
+        // La CLI accesa questa risposta l'ha data lei: l'ha vista.
+        if accesa {
+            let quanti = self.sessione.messaggi.len();
+            if let Some(a) = self.sessione.accesa.as_mut() {
+                a.visti = quanti;
+            }
+        }
         Ok(Risposta {
             contenuto: testo,
             chiamate: Vec::new(),
         })
+    }
+
+    /// Lancia la CLI per questa domanda sola, e aspetta che finisca. Fuori
+    /// l'errore di chi non e' partito o ha sforato il tempo; dentro, cosa ha
+    /// detto o perche' non ha detto niente.
+    async fn lancia_la_cli(
+        d: &nova_cervelli::cli::Dichiarata,
+        eseguibile: &str,
+        modello: &str,
+        prompt: &str,
+    ) -> Result<Result<String, String>, String> {
+        let mut args = nova_cervelli::cli::argomenti(eseguibile, &d.args, modello);
+        if !d.su_stdin {
+            args.push(prompt.to_string());
+        }
+        let u = crate::processo::lancia(
+            &args,
+            if d.su_stdin { Some(prompt) } else { None },
+            &d.cartella,
+            d.secondi,
+        )
+        .await
+        .map_err(|g| match g {
+            crate::processo::Guaio::Troppo => {
+                nova_cervelli::cli::non_ha_risposto(&d.etichetta, d.secondi)
+            }
+            crate::processo::Guaio::Muto(e) => format!("{} non e' partita: {e}", d.etichetta),
+        })?;
+        Ok(nova_cervelli::cli::cosa_ha_detto(
+            &d.etichetta,
+            &u.stdout,
+            &u.stderr,
+        ))
+    }
+
+    /// La stessa domanda a una CLI che resta accesa (D462): se c'e' gia', e
+    /// va ancora bene, le si manda solo quello che non ha visto; se no se ne
+    /// accende una, che riceve tutto.
+    ///
+    /// Per tutto il turno la CLI sta qui e non nella sessione: se il turno
+    /// viene fermato, questa funzione smette di esistere e lei cade. Torna
+    /// nella sessione solo dopo una risposta.
+    async fn chiedi_alla_cli_accesa(
+        &mut self,
+        d: &nova_cervelli::cli::Dichiarata,
+        eseguibile: &str,
+        modello: &str,
+    ) -> Result<Result<String, String>, String> {
+        use crate::cli_accesa::{Accesa, Caduta};
+        let riga = nova_cervelli::cli::argomenti(eseguibile, &d.accesa, modello);
+        // Quella che c'e' va bene se e' partita con la stessa riga di comando
+        // (lo stesso modello), e' viva, e non e' ferma da troppo; se no si
+        // butta, e cade.
+        let tenuta = self.sessione.accesa.take().and_then(|mut a| {
+            (a.e_per(&riga, &d.cartella)
+                && a.viva()
+                && a.ferma_da() < crate::cli_accesa::spenta_dopo())
+            .then_some(a)
+        });
+        let mut cli = match tenuta {
+            Some(a) => a,
+            None => Accesa::accendi(&riga, &d.cartella).map_err(|g| match g {
+                crate::processo::Guaio::Troppo => {
+                    nova_cervelli::cli::non_ha_risposto(&d.etichetta, d.secondi)
+                }
+                crate::processo::Guaio::Muto(e) => {
+                    format!("{} non e' partita: {e}", d.etichetta)
+                }
+            })?,
+        };
+        let mut da_dire = nova_cervelli::accesa::da_mandare(&self.righe(), cli.visti);
+        if da_dire.is_empty() {
+            // Non dovrebbe succedere: un turno ha sempre una domanda nuova.
+            // Se succede, meglio ridirle tutto che mandarle una riga vuota.
+            da_dire = nova_cervelli::accesa::da_mandare(&self.righe(), 0);
+        }
+        match cli.chiedi(&da_dire, d.secondi).await {
+            Ok(risposta) => {
+                let detto = nova_cervelli::cli::cosa_ha_detto(&d.etichetta, &risposta, "");
+                if detto.is_ok() {
+                    self.sessione.accesa = Some(cli);
+                }
+                Ok(detto)
+            }
+            Err(Caduta::Troppo) => {
+                Err(nova_cervelli::cli::non_ha_risposto(&d.etichetta, d.secondi))
+            }
+            Err(Caduta::Chiusa(e)) | Err(Caduta::Errore(e)) => {
+                Ok(nova_cervelli::cli::cosa_ha_detto(&d.etichetta, "", &e))
+            }
+        }
     }
 
     /// Un giro con Claude Code: il filo lo tiene lui, NOVA gli passa la
@@ -1457,6 +1554,53 @@ mod prove {
             1,
             "un guasto non entra in conversazione come se fosse una risposta"
         );
+    }
+
+    /// D462: la CLI accesa conta i messaggi che ha visto. Se il taglio ne
+    /// toglie dalla testa, il suo conto scende con loro: se no alla domanda
+    /// dopo crederebbe di aver gia' visto messaggi che non ha visto.
+    #[tokio::test]
+    async fn tagliare_sposta_il_conto_della_cli_accesa() {
+        if !cfg!(unix) {
+            return;
+        }
+        let c = Copione::con(&[]);
+        let f = Finge("x");
+        let mut sess = sessione(1);
+        let mut m = mondo(&c, &f, &mut sess);
+        m.sessione.misure = Misure {
+            tetto: 8,
+            fondo: 6,
+            disponibili: 0,
+        };
+        m.sessione.messaggi = vec![json!({"role": "system", "content": "s"})];
+        for i in 0..8 {
+            m.sessione
+                .messaggi
+                .push(json!({"role": "user", "content": format!("domanda {i}")}));
+            m.sessione
+                .messaggi
+                .push(json!({"role": "assistant", "content": format!("risposta {i}")}));
+        }
+        let prima = m.sessione.messaggi.len();
+        let mut accesa =
+            crate::cli_accesa::Accesa::accendi(&["/bin/sh".into(), "-c".into(), "cat".into()], "")
+                .unwrap();
+        accesa.visti = prima;
+        m.sessione.accesa = Some(accesa);
+        m.taglia();
+        let dopo = m.sessione.messaggi.len();
+        assert!(dopo < prima, "doveva tagliare: {dopo} messaggi");
+        assert_eq!(m.sessione.accesa.as_ref().unwrap().visti, dopo);
+        // Una che aveva visto poco non scende sotto il primo messaggio.
+        m.sessione.accesa.as_mut().unwrap().visti = 2;
+        for i in 0..8 {
+            m.sessione
+                .messaggi
+                .push(json!({"role": "user", "content": format!("altra {i}")}));
+        }
+        m.taglia();
+        assert_eq!(m.sessione.accesa.as_ref().unwrap().visti, 1);
     }
 
     #[tokio::test]

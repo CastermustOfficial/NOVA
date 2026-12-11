@@ -28,6 +28,7 @@ pub mod agente;
 pub mod apm;
 pub mod architetto;
 pub mod caps_file;
+pub mod cli_accesa;
 pub mod caps_harness;
 pub mod caps_harness_strumenti;
 pub mod caps_tempo;
@@ -206,6 +207,9 @@ pub async fn avvia_servizi(server: &Arc<Server>) {
     // Il catalogo dei modelli piu' recenti (D377): di lato, e prova solo
     // quello che la configurazione chiede di scegliere da solo.
     modelli::avvia_periodico();
+    // Le CLI tenute accese fra un turno e l'altro (D462) si spengono quando
+    // nessuno chiede piu' niente.
+    agente::avvia_lo_spegnimento_delle_cli(server.clone());
     // CLM, il giudice veloce per chi non ha le lettere (D378): si accende
     // quando serve, non all'avvio, e si spegne quando nessuno lo chiede o la
     // scheda video e' di una misura dei Dot (D426).

@@ -77,17 +77,16 @@ pub async fn lancia(
     lancia_con(args, su_stdin, cartella, secondi, &[]).await
 }
 
-/// Come [`lancia`], con delle variabili d'ambiente in piu' per il figlio.
-pub async fn lancia_con(
+/// Il programma pronto da far partire, con tutto quello che vale per ogni
+/// cervello che e' un programma: muore con chi lo aspetta, parte dalla
+/// cartella giusta, e non apre finestre. `None` se non c'e' niente da
+/// lanciare. Gli ingressi e le uscite li decide chi lo lancia.
+pub(crate) fn comando(
     args: &[String],
-    su_stdin: Option<&str>,
     cartella: &str,
-    secondi: u64,
     ambiente: &[(&str, &str)],
-) -> Result<Uscita, Guaio> {
-    let Some((eseguibile, resto)) = args.split_first() else {
-        return Ok(Uscita::default());
-    };
+) -> Option<tokio::process::Command> {
+    let (eseguibile, resto) = args.split_first()?;
     let mut c = tokio::process::Command::new(eseguibile);
     c.args(resto);
     for (k, v) in ambiente {
@@ -110,13 +109,6 @@ pub async fn lancia_con(
     // di quanto serve a chi l'ha fatta: e' la stessa riga che il Python
     // mette per Claude Code, e vale per tutte.
     c.env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1");
-    c.stdin(if su_stdin.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         // `claude.cmd` e' un file batch: senza questo ogni turno di NOVA
@@ -124,18 +116,49 @@ pub async fn lancia_con(
         const SENZA_FINESTRA: u32 = 0x0800_0000;
         c.creation_flags(SENZA_FINESTRA);
     }
+    Some(c)
+}
+
+/// L'albero di un programma appena partito: finche' lo si tiene, vive; quando
+/// lo si butta cadono anche i suoi figli (D415).
+pub(crate) fn albero_di(figlio: &tokio::process::Child) -> Option<nova_platform::albero::Albero> {
+    #[cfg(windows)]
+    {
+        figlio.raw_handle().and_then(|h| {
+            nova_platform::albero::Albero::lega(h)
+                .map_err(|e| tracing::warn!(errore = %e, "l'albero del processo non si lega"))
+                .ok()
+        })
+    }
+    #[cfg(unix)]
+    {
+        figlio.id().map(nova_platform::albero::Albero::lega)
+    }
+}
+
+/// Come [`lancia`], con delle variabili d'ambiente in piu' per il figlio.
+pub async fn lancia_con(
+    args: &[String],
+    su_stdin: Option<&str>,
+    cartella: &str,
+    secondi: u64,
+    ambiente: &[(&str, &str)],
+) -> Result<Uscita, Guaio> {
+    let Some(mut c) = comando(args, cartella, ambiente) else {
+        return Ok(Uscita::default());
+    };
+    c.stdin(if su_stdin.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
     let mut figlio = c.spawn().map_err(|e| Guaio::Muto(e.to_string()))?;
     // Finche' questa funzione aspetta, l'albero vive; quando smette — finito,
     // scaduto o fermato da chi la chiamava — cade tutto (D415). Senza, un
     // «ferma» lasciava accesi i `claude.exe` partiti dal `claude.cmd`.
-    #[cfg(windows)]
-    let _albero = figlio.raw_handle().and_then(|h| {
-        nova_platform::albero::Albero::lega(h)
-            .map_err(|e| tracing::warn!(errore = %e, "l'albero del processo non si lega"))
-            .ok()
-    });
-    #[cfg(unix)]
-    let _albero = figlio.id().map(nova_platform::albero::Albero::lega);
+    let _albero = albero_di(&figlio);
     if let Some(testo) = su_stdin {
         if let Some(mut dentro) = figlio.stdin.take() {
             // Un tubo chiuso dall'altra parte non e' un guasto di NOVA: vuol

@@ -995,3 +995,147 @@ arriva e non la dice nessuno (il registro lo scrive, D459). Potrebbe dirla
 la voce del PC, o restare scritta nella chat. *Perche'.* Chi ha chiesto ha
 aspettato per niente. *Cosa costerebbe.* Decidere da dove esce una voce
 quando la conversazione non c'e' piu'.
+
+## Gli strumenti indicati da Gio l'11 dicembre
+
+Undici nomi, repository o skill, che Gio ha chiesto di segnare come
+strumenti possibili per NOVA. Per ognuno: cos'e' (letto l'11 dicembre dalle
+loro pagine, non provato), perche' potrebbe servire, cosa costerebbe.
+Nessuno e' installato. NOVA e' MIT: il codice AGPL non ci puo' entrare, si
+puo' solo usare il programma da fuori.
+
+Una cosa li lega quasi tutti: ClickUp, OpenSEO, Jellykit, diagram-design e
+Vulnerator si offrono come **server MCP**. NOVA ha il cancello verso i
+server MCP di altri (`nova-mcp-cliente`, CANT-11), ma nessun binario lo usa
+(voce 5 del piano), e viene dopo la difesa dalle prompt injection (voce 4):
+un server di altri e' testo che arriva da fuori. Finche' quelle due voci
+sono aperte, questi restano idee.
+
+**Flectar Mail** (`flectar/mail`). *Cosa.* Un programma di posta, calendario
+e contatti scritto in Rust, leggero (circa 20 MB di memoria a riposo), con
+IMAP, JMAP e CalDAV; AGPL-3.0, ancora in alfa (0.1.0-alpha.7), con
+un'anteprima per Windows non firmata. *Perche'.* Il primo dicembre Gio ha
+chiesto a NOVA se aveva posta nuova, e NOVA non ha un modo suo di
+guardarla: passa dal browser. *Cosa costerebbe.* E' un programma con la
+sua finestra, non una libreria ne' un server MCP: NOVA potrebbe solo
+aprirlo e guardarlo come guarda gli altri. Per leggere la posta davvero
+serve una capacita' di NOVA (IMAP, con le credenziali nel suo archivio), ed
+e' un lavoro a se'; da Flectar si puo' imparare, non copiare.
+
+**Vulnerator AI** (`irraz/vulnerator-ai`). *Cosa.* Un agente che fa prove
+di intrusione da solo: cinque contenitori Docker, con Kali e un browser
+comandati via MCP; MIT. Vuole Docker e una chiave OpenRouter. La sua
+pagina dice che di serie non ha limiti sul bersaglio, ne' consenso, ne'
+registro: va usato solo su bersagli propri. *Perche'.* Il codice di NOVA
+si tratta come sicurezza militare, e NOVA ha una porta di rete (il
+portale, D448): farla attaccare da qualcuno che non l'ha scritta. *Cosa
+costerebbe.* Un ambiente chiuso dove farlo girare (non il PC di sviluppo
+acceso com'e'), la spesa della chiave, e la decisione di Gio: e' uno
+strumento d'attacco, e il bersaglio lo sceglie lui.
+
+**Jellykit** (`jellykit.net`). *Cosa.* Un sito con 567 strumenti che girano
+nel browser (PDF, immagini, JSON e CSV, conversioni), e due indirizzi MCP
+pubblici. E' nato il 3 dicembre 2026; che i file non lascino il PC lo dice
+il sito, e non e' verificato. *Perche'.* Molti piccoli lavori sui file che
+NOVA oggi fa scrivendosi uno strumento in Python. *Cosa costerebbe.* Via
+MCP, le voci 4 e 5 del piano; e prima, sapere davvero dove vanno i file:
+un sito di una settimana non e' un posto a cui mandare i documenti di
+casa.
+
+**Harness² di Google Research** (`google-research/harness2`). *Cosa.* Un
+programma di ricerca (Apache 2.0, Python) che migliora da solo quello che
+sta intorno a un modello fermo: istruzioni, strumenti, memoria. Dentro un
+compito prova due varianti e tiene la migliore; fra un compito e l'altro
+scrive le lezioni. I guadagni che dichiara sono suoi, non verificati da
+altri. *Perche'.* E' il lavoro che su NOVA si fa a mano: il prompt, gli
+schemi degli strumenti, le istruzioni dei Dot. *Cosa costerebbe.* Gira coi
+modelli di Vertex AI e non ha un tetto di spesa: chi l'ha provato ha speso
+22 dollari per un compito solo. Su Windows non e' provato. L'idea (due
+varianti sullo stesso compito, tenere quella che si comporta meglio) si
+puo' rifare in piccolo sui banchi di NOVA senza il programma.
+
+**ClickUp.** *Cosa.* Il programma per progetti e compiti, col suo server
+MCP ufficiale. *Perche'.* Chi tiene i lavori li' potrebbe chiedere a NOVA
+«cosa ho da fare oggi». *Cosa costerebbe.* Le voci 4 e 5 del piano, e un
+conto ClickUp con l'accesso dato a NOVA.
+
+**Meeting notes** (una skill, per esempio `claude-office-skills`). *Cosa.*
+Un foglio di istruzioni che trasforma appunti o una trascrizione in un
+verbale: decisioni, cose da fare, chi le fa. Niente codice. *Perche'.* NOVA
+trascrive gia' la voce sul PC: da una riunione registrata al verbale manca
+solo il foglio. *Cosa costerebbe.* Poco: e' testo, si riscrive come ricetta
+di NOVA. Registrare una riunione vuole il consenso di chi parla, e quello
+non e' codice.
+
+**OpenMontage** (`calesthio/OpenMontage`). *Cosa.* Un sistema che fa un
+video da una richiesta, guidando un assistente che programma: ricerca,
+copione, materiali, montaggio; AGPLv3, Python, FFmpeg e Node, con le
+istruzioni per Windows. C'e' una strada senza chiavi; generare video sul
+PC vuole la scheda video. *Perche'.* Un Dot che consegna un video invece di
+un rapporto. *Cosa costerebbe.* E' una cartella di progetto per Claude
+Code: la userebbe un Dot dal suo Claude Code, da fuori, senza che niente
+entri in NOVA (AGPL). La scheda video e' una sola, e i Dot gia' se la
+contendono.
+
+**diagram-design** (`cathrynlavery/diagram-design`). *Cosa.* Una skill che
+disegna uno schema per richiesta, in un file HTML con SVG, coi colori di
+chi lo chiede; MIT, con le prove in CI anche su Windows. *Perche'.* I
+rapporti dei Dot e i documenti di NOVA non hanno una figura. *Cosa
+costerebbe.* Come skill, la usa un Dot dal suo Claude Code; come server
+MCP, le voci 4 e 5.
+
+**Superpowers** (`obra/superpowers`). *Cosa.* Un metodo di lavoro per gli
+assistenti che programmano, scritto come skill: prima la prova e poi il
+codice, la ricerca della causa prima della correzione, le attese su una
+condizione invece che su un tempo, la verifica prima di dire «fatto»; MIT.
+*Perche'.* I Dot che programmano lavorano dal loro Claude Code, e oggi il
+metodo glielo da' solo il testo del compito. *Cosa costerebbe.* Installarlo
+nel Claude Code dei Dot e misurare se le consegne migliorano (il banco
+c'e': la prova del compito, D445). Tre delle sue regole sono gia' le regole
+di questo progetto; quella sulle attese serve subito, per le prove che
+cadono a macchina occupata.
+
+**Paperclip** (`paperclipai/paperclip`). *Cosa.* Un programma che
+organizza squadre di agenti come un'azienda: organigramma, compiti,
+bilanci, approvazioni; MIT, un server Node con la sua pagina. *Perche'.*
+E' la stessa idea dell'azienda dei Dot (D385), fatta da altri: vale la
+pena di guardare cosa hanno risolto che ai Dot manca, a cominciare dai
+bilanci per agente. *Cosa costerebbe.* Leggere, non installare: NOVA la sua
+azienda ce l'ha, in Rust e dentro il demone.
+
+**OpenSEO** (`every-app/open-seo`). *Cosa.* Uno strumento per la SEO
+(parole chiave, posizioni, verifiche di un sito), con un server MCP.
+*Perche'.* Un Dot che cura un sito. *Cosa costerebbe.* I dati vengono da
+DataForSEO, a pagamento a consumo, o dal servizio ospitato a 10 dollari al
+mese: una spesa vera, che decide Gio; e le voci 4 e 5 del piano.
+
+## La CLI accesa: quello che non c'e' ancora
+
+Dal D462 Antigravity resta accesa fra una domanda e l'altra. Tre cose
+restano fuori.
+
+**La risposta mentre arriva.** *Cosa.* Accesa, la CLI racconta il turno a
+eventi, coi pezzi di testo man mano; NOVA li legge e li butta, e mostra la
+risposta quando e' finita. Potrebbe mostrarla, e dirla a voce, mentre
+arriva. *Perche'.* Quattro secondi e mezzo prima di vedere qualcosa restano
+quattro secondi e mezzo; per una risposta lunga, vedere la prima frase dopo
+due cambia l'attesa piu' di qualunque altro taglio. *Cosa costerebbe.* Un
+evento per i pezzi fino alla finestra, e alla voce una regola per quando
+cominciare a parlare (una frase finita, non mezza parola). Un pezzo gia'
+detto non si ritira, se poi il turno fallisce.
+
+**Accenderla prima della domanda.** *Cosa.* La prima domanda dopo una
+pausa lunga costa ancora sette-otto secondi, perche' la CLI e' spenta. Si
+puo' accendere quando NOVA sente il suo nome, o quando si apre la finestra
+per scrivere: per essere pronta le servono 1,8 secondi, meno di quelli che
+servono a dire la domanda. *Perche'.* A voce la prima domanda e' quasi
+sempre anche l'unica. *Cosa costerebbe.* Poco codice; un programma da 200
+MB acceso a ogni risveglio sbagliato, e di quelli ce ne sono.
+
+**Per le altre CLI.** *Cosa.* Il campo `accesa` e' di tutte, ma la lingua
+che NOVA parla e' quella di Antigravity. Codex, Gemini e Qwen hanno modi
+loro di restare accesi, o un protocollo comune (ACP, che anche Antigravity
+offre). *Perche'.* Chi ha un altro abbonamento paga lo stesso avvio a ogni
+domanda. *Cosa costerebbe.* Per ognuna, provare cosa sa fare davvero, come
+si e' fatto con Antigravity: il nome dell'evento giusto non era scritto da
+nessuna parte.

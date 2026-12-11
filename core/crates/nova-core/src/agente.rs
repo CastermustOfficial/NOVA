@@ -311,6 +311,56 @@ impl Agente {
     pub async fn aperte(&self) -> Vec<String> {
         self.ordine.lock().await.clone()
     }
+
+    /// Spegne le CLI accese (D462) a cui nessuno chiede niente da `oltre`, e
+    /// dice quante. Una conversazione col turno in corso non si tocca: la
+    /// sua CLI sta lavorando.
+    pub async fn spegni_le_cli_ferme(&self, oltre: std::time::Duration) -> usize {
+        let aperte: Vec<Arc<Mutex<Sessione>>> =
+            self.sessioni.lock().await.values().cloned().collect();
+        let mut spente = 0;
+        for sessione in aperte {
+            let Ok(mut s) = sessione.try_lock() else {
+                continue;
+            };
+            if s.accesa.as_ref().is_some_and(|a| a.ferma_da() >= oltre) {
+                s.accesa = None;
+                spente += 1;
+            }
+        }
+        spente
+    }
+
+    /// Quante conversazioni hanno una CLI accesa, fra quelle senza un turno
+    /// in corso.
+    pub async fn cli_accese(&self) -> usize {
+        let aperte: Vec<Arc<Mutex<Sessione>>> =
+            self.sessioni.lock().await.values().cloned().collect();
+        aperte
+            .iter()
+            .filter(|s| s.try_lock().is_ok_and(|s| s.accesa.is_some()))
+            .count()
+    }
+}
+
+/// Ogni quanto si guarda se c'e' una CLI accesa da spegnere.
+const GUARDA_LE_CLI_OGNI: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Il giro che spegne le CLI ferme da troppo (D462): senza, una CLI accesa
+/// per una domanda resterebbe in memoria finche' NOVA e' aperta.
+pub fn avvia_lo_spegnimento_delle_cli(server: Arc<Server>) {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(GUARDA_LE_CLI_OGNI.min(crate::cli_accesa::spenta_dopo())).await;
+            let spente = server
+                .agente
+                .spegni_le_cli_ferme(crate::cli_accesa::spenta_dopo())
+                .await;
+            if spente > 0 {
+                tracing::info!(spente, "CLI accese e ferme da troppo: spente");
+            }
+        }
+    });
 }
 
 /// Il prompt di sistema, dalla configurazione di NOVA.
@@ -644,6 +694,9 @@ pub async fn turno_in(
     // cervello nel pannello, deve valere adesso e non alla prossima
     // conversazione.
     s.gradini = gradini;
+    // La conversazione con Nova tiene accesa la sua CLI fra una domanda e
+    // l'altra (D462); i Dot e chi legge e basta no.
+    s.tieni_accesa = matches!(esecutore.chi, Chi::Nova) && !esecutore.sola_lettura;
     if s.gradini
         .iter()
         .any(|g| matches!(g, crate::mondo::Gradino::Claude { .. }))

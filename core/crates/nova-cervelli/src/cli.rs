@@ -5,7 +5,9 @@
 //! che si aggiunge **dalla configurazione**, senza scrivere codice nuovo.
 //!
 //! Non ha sessione: la continuita' gliela da' NOVA, riscrivendogli ogni volta
-//! gli ultimi scambi.
+//! gli ultimi scambi. Fa eccezione la CLI che sa restare accesa fra un turno
+//! e l'altro ([`crate::accesa`], D462): quella la conversazione la tiene da
+//! se', e NOVA le manda solo quello che non ha ancora visto.
 
 use crate::{istruzioni, Messaggio};
 use serde_json::Value;
@@ -102,6 +104,52 @@ pub struct Dichiarata {
     /// (`["models"]` per Antigravity). Vuoto: la CLI un elenco non lo da', e
     /// un `ultimo:<famiglia>` scritto per lei lascia scegliere a lei (D377).
     pub elenco_modelli: Vec<String>,
+    /// Gli argomenti con cui la CLI resta accesa e riceve una domanda per
+    /// riga ([`crate::accesa`], D462). Vuoto: non lo sa fare, o chi l'ha
+    /// dichiarata non vuole, e si lancia una volta per turno.
+    pub accesa: Vec<String>,
+}
+
+/// Come Antigravity resta accesa (D462): una riga di JSON per domanda su
+/// stdin, gli eventi del turno su stdout. Il `-p` vuole un argomento: vuoto,
+/// perche' la domanda arriva dopo.
+const ANTIGRAVITY_ACCESA: [&str; 9] = [
+    "--dangerously-skip-permissions",
+    "--model",
+    "{model}",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "-p",
+    "",
+];
+
+/// Gli argomenti per tenere accesa una CLI, quando la dichiarazione non li
+/// dice.
+///
+/// Chi ha la configurazione scritta dal pannello ha la voce di Antigravity
+/// per esteso, senza questo campo, che e' nato dopo: per lei vale quello di
+/// fabbrica, **se la voce e' ancora quella di fabbrica** (stesso programma,
+/// stessi argomenti). Chi l'ha cambiata sa cosa lancia, e non gli si
+/// aggiunge un modo di lanciarla che non ha scritto. `"accesa": []` spegne.
+fn accesa_di_fabbrica(nome: &str, binario: &str, args: &[String]) -> Vec<String> {
+    let fabbrica = predefinite();
+    let Some(sua) = fabbrica.get(nome) else {
+        return Vec::new();
+    };
+    let stessi_argomenti = sua.get("args").and_then(Value::as_array).is_some_and(|a| {
+        a.iter()
+            .map(|x| x.as_str().unwrap_or(""))
+            .eq(args.iter().map(String::as_str))
+    });
+    if nome != "antigravity"
+        || sua.get("binary").and_then(Value::as_str) != Some(binario)
+        || !stessi_argomenti
+    {
+        return Vec::new();
+    }
+    ANTIGRAVITY_ACCESA.iter().map(|a| a.to_string()).collect()
 }
 
 /// Come Python scrive un nome con l'iniziale grande.
@@ -149,22 +197,25 @@ pub fn dichiarata(nome: &str, spec: &Value) -> Dichiarata {
             e
         }
     };
+    let lista = |k: &str| -> Option<Vec<String>> {
+        spec.get(k).and_then(Value::as_array).map(|a| {
+            a.iter()
+                .map(|x| match x {
+                    Value::String(s) => s.clone(),
+                    altro => altro.to_string(),
+                })
+                .collect()
+        })
+    };
+    let args = lista("args").unwrap_or_default();
+    let accesa =
+        lista("accesa").unwrap_or_else(|| accesa_di_fabbrica(nome.trim(), &binario, &args));
     Dichiarata {
         nome: nome.trim().to_string(),
         etichetta,
         binario,
-        args: spec
-            .get("args")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .map(|x| match x {
-                        Value::String(s) => s.clone(),
-                        altro => altro.to_string(),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
+        args,
+        accesa,
         modello: testo("model"),
         // Il valore di ripiego e' stdin, ed e' quello giusto: una riga di
         // comando ha un tetto — 8191 caratteri su Windows — e un prompt lo
@@ -660,5 +711,73 @@ mod prove {
         );
         assert_eq!(a, vec!["/bin/gemini", "--model", "gemini-2.5-pro",
                            "--nome=gemini-2.5-pro"]);
+    }
+    /// D462: Antigravity di fabbrica sa restare accesa, anche quando la sua
+    /// voce e' scritta per esteso nel file senza il campo nuovo. Chi ha
+    /// cambiato la voce, o ha scritto il campo, ha quello che ha scritto.
+    #[test]
+    fn antigravity_di_fabbrica_resta_accesa_e_chi_l_ha_cambiata_no() {
+        let fabbrica = predefinite();
+        let d = dichiarata("antigravity", &fabbrica["antigravity"]);
+        assert_eq!(
+            d.accesa,
+            [
+                "--dangerously-skip-permissions",
+                "--model",
+                "{model}",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "-p",
+                ""
+            ]
+        );
+        // Col modello, e senza: il `-p` tiene il suo argomento vuoto.
+        assert_eq!(
+            argomenti("agy", &d.accesa, "gemini-4-hydrogen-low")[1..4],
+            [
+                "--dangerously-skip-permissions",
+                "--model",
+                "gemini-4-hydrogen-low"
+            ]
+        );
+        assert_eq!(
+            argomenti("agy", &d.accesa, ""),
+            [
+                "agy",
+                "--dangerously-skip-permissions",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "-p",
+                ""
+            ]
+        );
+        // Le altre di fabbrica no.
+        for nome in ["codex", "gemini", "qwen"] {
+            assert!(
+                dichiarata(nome, &fabbrica[nome]).accesa.is_empty(),
+                "{nome}"
+            );
+        }
+        // Argomenti cambiati, o un altro programma: non le si aggiunge niente.
+        let mut sua = fabbrica["antigravity"].clone();
+        sua["args"] = serde_json::json!(["--model", "{model}", "-p"]);
+        assert!(dichiarata("antigravity", &sua).accesa.is_empty());
+        let mut altro = fabbrica["antigravity"].clone();
+        altro["binary"] = serde_json::json!("agy-di-prova");
+        assert!(dichiarata("antigravity", &altro).accesa.is_empty());
+        assert!(dichiarata("mia", &fabbrica["antigravity"])
+            .accesa
+            .is_empty());
+        // Il campo scritto vince: vuoto spegne, pieno e' quello.
+        let mut spenta = fabbrica["antigravity"].clone();
+        spenta["accesa"] = serde_json::json!([]);
+        assert!(dichiarata("antigravity", &spenta).accesa.is_empty());
+        let scritta =
+            serde_json::json!({"binary": "mia", "args": ["-p"], "accesa": ["--resta", "{model}"]});
+        assert_eq!(dichiarata("mia", &scritta).accesa, ["--resta", "{model}"]);
     }
 }

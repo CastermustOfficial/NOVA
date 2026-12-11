@@ -14,6 +14,7 @@
 //! Le dichiarazioni — identita', permessi, elenco degli strumenti — stanno in
 //! [`dichiarazioni`] e sono **generate** da `attrezzi/_estrai_cervelli.py` (D112).
 
+pub mod accesa;
 pub mod accesso;
 pub mod cerca;
 pub mod claude;

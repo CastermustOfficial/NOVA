@@ -1647,6 +1647,14 @@ tier. `{model}` is substituted. NOVA already knows Codex, Antigravity, Gemini
 and Qwen, and a tier can name them even if the file doesn't declare them:
 writing them changes them, and writing them as `null` removes them.
 
+A CLI is launched once per question. Antigravity is not (D462): in the
+conversation with Nova it stays on between one question and the next, so
+the second one doesn't pay the start-up (on the development PC, from seven
+seconds down to four and a half), and it turns off after ten minutes with
+no questions. While on it takes about 200 MB. The `"accesa"` field of the
+declaration gives the arguments it stays on with; `"accesa": []` goes back
+to one launch per question.
+
 ```json
 "cli": {
   "deepseek": {

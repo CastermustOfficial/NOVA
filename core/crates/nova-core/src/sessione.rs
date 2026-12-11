@@ -47,6 +47,14 @@ pub struct Sessione {
     /// il problema per cui il Python la scriveva su un file — un processo per
     /// messaggio, e ogni frase una conversazione nuova — qui non c'e'.
     pub claude: String,
+    /// Questa conversazione puo' tenere accesa la sua CLI fra un turno e
+    /// l'altro (D462). Lo decide chi fa il turno: e' vero per la
+    /// conversazione con Nova, falso per i Dot, che sono tanti e lavorano a
+    /// compiti, non a domande una dopo l'altra.
+    pub tieni_accesa: bool,
+    /// La CLI che questa conversazione tiene accesa, se ce n'e' una
+    /// ([`crate::cli_accesa`]). Buttata, il programma cade.
+    pub accesa: Option<crate::cli_accesa::Accesa>,
 }
 
 impl Sessione {
@@ -59,6 +67,8 @@ impl Sessione {
             misure: Misure::default(),
             deleghe: 0,
             claude: String::new(),
+            tieni_accesa: false,
+            accesa: None,
         }
     }
 
@@ -79,6 +89,8 @@ impl Sessione {
             misure: Misure::default(),
             deleghe,
             claude: claude.to_string(),
+            tieni_accesa: false,
+            accesa: None,
         })
     }
 
@@ -98,6 +110,9 @@ impl Sessione {
         // il bottone svuotava la conversazione di NOVA e Claude riprendeva la
         // sua, con tutto quello che si era detto prima.
         self.claude.clear();
+        // E per la CLI accesa (D462): la sua conversazione e' quella di
+        // prima. Buttata, cade; la prossima domanda ne accende una nuova.
+        self.accesa = None;
     }
 
     /// Ricomincia con un prompt nuovo: cambia la configurazione, cambia il

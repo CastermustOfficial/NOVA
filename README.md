@@ -1631,6 +1631,13 @@ gradino. `{model}` viene sostituito. Codex, Antigravity, Gemini e Qwen NOVA
 le conosce gia', e un gradino le puo' citare anche se il file non le
 dichiara: scriverle serve a cambiarle, e scriverle `null` le toglie.
 
+Una CLI si lancia una volta per domanda. Antigravity no (D462): nella
+conversazione con Nova resta accesa fra una domanda e l'altra, cosi' la
+seconda non paga l'avvio (sul PC di sviluppo, da sette secondi a quattro e
+mezzo), e si spegne dopo dieci minuti che nessuno chiede. Accesa occupa
+circa 200 MB. Il campo `"accesa"` della dichiarazione dice con quali
+argomenti resta accesa; `"accesa": []` torna a un lancio per domanda.
+
 ```json
 "cli": {
   "deepseek": {

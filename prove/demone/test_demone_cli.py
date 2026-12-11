@@ -106,6 +106,23 @@ FINTA.write_text(
     "    print('Fetching available models...')\n"
     "    print('\\n'.join(m + '\\tModello finto' for m in (modelli or [])))\n"
     "    raise SystemExit(0)\n"
+    "if '--flusso' in sys.argv:\n"
+    "    # Resta accesa (D462): una riga di JSON per domanda, un evento per\n"
+    "    # la fine del turno. Di ogni domanda scrive chi e' (il suo pid).\n"
+    "    sys.stdout.write(json.dumps({'event': 'init', 'init': {}}) + '\\n'); sys.stdout.flush()\n"
+    "    for riga in sys.stdin.buffer:\n"
+    "        domanda = json.loads(riga.decode('utf-8'))['message']['content']\n"
+    "        with open(r'" + str(TRACCIA) + "', 'a', encoding='utf-8') as f:\n"
+    "            f.write(json.dumps({'argv': sys.argv[1:], 'prompt': domanda, 'pid': os.getpid()},\n"
+    "                               ensure_ascii=False) + '\\n')\n"
+    "        if domanda.rstrip().endswith('fai un errore'):\n"
+    "            esito = {'status': 'ERROR', 'response': '', 'error': 'manca la chiave'}\n"
+    "        else:\n"
+    "            esito = {'status': 'SUCCESS', 'response': 'Ho risposto io, la CLI accesa.'}\n"
+    "        sys.stdout.write(json.dumps({'event': 'step_update', 'step_update':\n"
+    "            {'step_type': 'agent_response', 'text_delta': 'Ho'}}) + '\\n')\n"
+    "        sys.stdout.write(json.dumps({'event': 'result', 'result': esito}) + '\\n'); sys.stdout.flush()\n"
+    "    raise SystemExit(0)\n"
     "traccia(sys.stdin.buffer.read().decode('utf-8'))\n"
     "if '--fai-finta-di-morire' in sys.argv:\n"
     "    sys.stderr.write('manca la chiave')\n"
@@ -165,6 +182,10 @@ ambiente["HOME"] = casa
 ambiente["USERPROFILE"] = casa
 ambiente["XDG_CONFIG_HOME"] = casa
 ambiente["XDG_RUNTIME_DIR"] = casa
+# Una CLI accesa e ferma si spegne dopo venti secondi, non dopo dieci minuti
+# (D462): abbastanza perche' due domande di fila la trovino, anche a macchina
+# occupata, e poco abbastanza da aspettarlo in una prova.
+ambiente["NOVA_CLI_ACCESA_S"] = "20"
 
 processo = subprocess.Popen(
     [str(DEMONE), "--endpoint", endpoint, "--log", "warn"],
@@ -325,6 +346,120 @@ try:
               "invalid model selection: finto-1-rapido" in detto
               and lanci_da(prima) == [["--model", "finto-1-rapido"]],
               detto[:200] + " " + str(lanci_da(prima)))
+
+    print("\n9. una CLI che sa restare accesa non riparte a ogni domanda (D462)")
+    # L'11 dicembre Antigravity, lanciata per ogni domanda, ci metteva da sei
+    # a sette secondi a dire «ok»; accesa, poco piu' di quattro, e la
+    # conversazione la tiene lei.
+
+    def vivo(pid: int) -> bool:
+        if os.name == "nt":
+            import ctypes
+            maniglia = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+            if not maniglia:
+                return False
+            codice = ctypes.c_ulong()
+            ctypes.windll.kernel32.GetExitCodeProcess(maniglia, ctypes.byref(codice))
+            ctypes.windll.kernel32.CloseHandle(maniglia)
+            return codice.value == 259
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        # Un processo finito che nessuno ha ancora raccolto non e' vivo.
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().split(") ")[-1][0] != "Z"
+        except OSError:
+            return True
+
+    def aspetta_che(cosa, secondi=60):
+        fine = time.time() + secondi
+        while time.time() < fine:
+            if cosa():
+                return True
+            time.sleep(0.3)
+        return cosa()
+
+    def accesa(modello="modello-di-prova", spenta=False):
+        spec = {"binary": sys.executable, "args": [str(FINTA), "--model", "{model}"],
+                "accesa": [str(FINTA), "--flusso", "--model", "{model}"],
+                "etichetta": "Finta", "timeout": 60}
+        if spenta:
+            spec["accesa"] = []
+        configura(spec, modello=modello)
+
+    def chiedi(testo, **altro):
+        prima = len(ricevuti())
+        with CoreClient(endpoint, timeout=90) as c:
+            detto = turno(c, testo=testo, sessione="accesa", **altro)
+        return detto, ricevuti()[prima:]
+
+    ELENCO.unlink()
+    accesa()
+    detto, uno = chiedi("prima domanda")
+    controlla("la prima domanda la accende, e lei risponde",
+              "Ho risposto io, la CLI accesa." in detto and len(uno) == 1
+              and uno[0]["argv"] == ["--flusso", "--model", "modello-di-prova"], detto[:200] + str(uno)[:200])
+    controlla("appena accesa riceve tutto: le istruzioni e la domanda",
+              uno[0]["prompt"].startswith("Sei NOVA di prova.") and "UTENTE: prima domanda" in uno[0]["prompt"],
+              uno[0]["prompt"][:200])
+    detto, due = chiedi("seconda domanda")
+    controlla("la seconda domanda va allo stesso programma, che non e' ripartito",
+              "Ho risposto io, la CLI accesa." in detto and len(due) == 1 and due[0]["pid"] == uno[0]["pid"],
+              str(due)[:200])
+    controlla("e riceve la domanda e basta: il resto lo sa gia'",
+              due[0]["prompt"].startswith("seconda domanda") and "Sei NOVA di prova." not in due[0]["prompt"]
+              and "prima domanda" not in due[0]["prompt"], due[0]["prompt"][:200])
+    # Un altro modello nel pannello: quella accesa non va piu' bene.
+    accesa(modello="altro-modello")
+    detto, tre = chiedi("terza domanda")
+    controlla("cambiato il modello se ne accende un'altra, e quella di prima si spegne",
+              len(tre) == 1 and tre[0]["pid"] != uno[0]["pid"]
+              and tre[0]["argv"] == ["--flusso", "--model", "altro-modello"]
+              and aspetta_che(lambda: not vivo(uno[0]["pid"]), 20), str(tre)[:200])
+    controlla("e quella nuova riceve tutta la conversazione, non solo l'ultima domanda",
+              tre[0]["prompt"].startswith("Sei NOVA di prova.") and "UTENTE: prima domanda" in tre[0]["prompt"]
+              and "UTENTE: terza domanda" in tre[0]["prompt"], tre[0]["prompt"][:300])
+    # Ricominciare da capo vale anche per lei.
+    detto, quattro = chiedi("quarta domanda", nuova=True)
+    controlla("una conversazione ricominciata ne accende una nuova, che non sa niente di prima",
+              len(quattro) == 1 and quattro[0]["pid"] != tre[0]["pid"]
+              and "terza domanda" not in quattro[0]["prompt"] and "UTENTE: quarta domanda" in quattro[0]["prompt"],
+              str(quattro)[:300])
+    # Un errore del turno arriva all'utente, e quella CLI non si riusa.
+    detto, cinque = chiedi("adesso fai un errore")
+    controlla("un errore del turno arriva com'e'",
+              "Finta" in detto and "manca la chiave" in detto and cinque[0]["pid"] == quattro[0]["pid"],
+              detto[:200])
+    detto, sei = chiedi("e dopo l'errore?")
+    controlla("dopo un errore se ne accende un'altra, con tutta la conversazione",
+              "Ho risposto io, la CLI accesa." in detto and sei[0]["pid"] != quattro[0]["pid"]
+              and sei[0]["prompt"].startswith("Sei NOVA di prova.") and "UTENTE: e dopo l'errore?" in sei[0]["prompt"],
+              str(sei)[:300])
+    # Se qualcuno la chiude da fuori, la domanda dopo non se ne accorge.
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/PID", str(sei[0]["pid"])], capture_output=True)
+    else:
+        os.kill(sei[0]["pid"], 9)
+    aspetta_che(lambda: not vivo(sei[0]["pid"]), 20)
+    detto, sette = chiedi("ci sei ancora?")
+    controlla("chiusa da fuori, la domanda dopo ne accende un'altra e ha la sua risposta",
+              "Ho risposto io, la CLI accesa." in detto and len(sette) == 1 and sette[0]["pid"] != sei[0]["pid"],
+              detto[:200] + str(sette)[:200])
+    # Ferma da troppo, si spegne da sola: non aspetta la domanda dopo.
+    controlla("lasciata ferma si spegne da sola (qui dopo venti secondi)",
+              vivo(sette[0]["pid"]) and aspetta_che(lambda: not vivo(sette[0]["pid"]), 90))
+    detto, otto = chiedi("e dopo che ti sei spenta?")
+    controlla("e la domanda dopo la riaccende",
+              "Ho risposto io, la CLI accesa." in detto and otto[0]["pid"] != sette[0]["pid"]
+              and otto[0]["prompt"].startswith("Sei NOVA di prova."), str(otto)[:200])
+    # Chi non la vuole accesa lo scrive, e torna un lancio per domanda.
+    accesa(spenta=True)
+    detto, nove = chiedi("e senza restare accesa?")
+    controlla("con «accesa» vuoto si lancia una volta per domanda, come prima",
+              "Ho risposto io, la CLI." in detto and len(nove) == 1 and "pid" not in nove[0]
+              and nove[0]["argv"] == ["--model", "modello-di-prova"]
+              and aspetta_che(lambda: not vivo(otto[0]["pid"]), 20), detto[:200] + str(nove)[:200])
 
 finally:
     processo.terminate()
