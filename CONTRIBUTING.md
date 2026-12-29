@@ -38,6 +38,13 @@ qualcun altro, con i suoi dati dentro.
 5. **Una funzione che dipende da un permesso deve poter mancare.** Si rileva
    la capacita', si offre solo cio' che esiste, e senza il permesso il resto
    continua a funzionare.
+6. **Dal lavoro degli altri si prende l'idea, non il codice.** Un programma
+   o una skill che fa bene una cosa e' un'ispirazione: si guarda cosa serve e
+   ha senso avere in NOVA, e lo si scrive in NOVA, con le sue guardie. Non si
+   incolla e non si avvolge il programma di un altro.
+7. **Gli strumenti d'attacco servono a provare la sicurezza di NOVA mentre la
+   si sviluppa, non ad aggredire.** Si puntano su NOVA, su una macchina
+   propria, contro un demone di prova.
 
 ## Stile
 

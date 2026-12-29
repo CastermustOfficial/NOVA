@@ -354,7 +354,12 @@ try:
 
     print("\n1. il collega al lavoro risponde lui, fra un turno e l'altro")
     iq = capacita("dot.affida", nome="qualita", compito=compito("1.1", "lavoro lungo"))["compito"]
-    time.sleep(1)
+    # Si aspetta che qualita stia lavorando davvero (il suo primo turno e'
+    # arrivato al cervello), non un secondo: a macchina occupata in un
+    # secondo il suo ciclo puo' non essere ancora partito, e allora la
+    # domanda di dati non lo trova «al lavoro», che e' quello che si prova
+    # qui. Questa prova e' caduta una volta a suite piena (piano, voce 13).
+    controlla("qualita ha cominciato il suo lavoro lungo", aspetta_che_la(lambda: di("qualita_primo"), 60))
     idd = capacita("dot.affida", nome="dati", compito=compito("2.1", "chiedi a qualita"))["compito"]
     cq = aspetta("qualita", iq)
     cd = aspetta("dati", idd)
@@ -386,7 +391,8 @@ try:
 
     print("\n2. il collega che non risponde in tempo: risponde NOVA, e lo dice")
     iq2 = capacita("dot.affida", nome="qualita", compito=compito("1.2", "lavoro lunghissimo"))["compito"]
-    time.sleep(1)
+    controlla("qualita ha cominciato il suo lavoro lunghissimo",
+              aspetta_che_la(lambda: di("qualita_lunghissimo"), 60))
     prima = len(di("nova_per_qualita"))
     id2 = capacita("dot.affida", nome="dati", compito=compito("2.2", "chiedi a chi tace"))["compito"]
     c2 = aspetta("dati", id2, secondi=60)

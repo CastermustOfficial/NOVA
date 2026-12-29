@@ -3654,3 +3654,74 @@ si rilegge subito, e il turno riprova.
 La regola: una cosa che si tiene in copia puo' cambiare in tutti e due i
 versi. Per ogni copia ci si chiede cosa succede se l'originale perde un
 pezzo, e chi se ne accorge.
+
+## «Da sola passa»
+
+In due mesi quattro prove sono cadute una volta ciascuna. Ognuna l'ho
+rilanciata da sola, e' passata, e l'ho scritta nel piano con la stessa
+frase: «da sola passa, da capire». Ho creduto che una prova che cade una
+volta su cento fosse un difetto della prova, o della macchina occupata, e
+che si potesse lasciare in fondo all'elenco.
+
+Due su quattro erano difetti di NOVA. Un salvataggio della configurazione
+buttava le chiavi che il Python non conosce, e si vedeva solo quando la
+ricerca dei modelli, a disco freddo, non arrivava in fondo. Una ricerca
+sul web si fermava al primo risultato letto, se la pagina era a meta'; e
+li' in ottobre avevo fatto di peggio: la prova diceva «un risultato
+solo», e io avevo abbassato la soglia da tre a due, due volte la prova mi
+ha indicato il punto e due volte ho corretto la prova.
+
+Me ne sono accorto l'11 dicembre, quando Gio ha messo le prove instabili
+in lista e le ho prese una per una cercando la causa prima di toccarle. La
+prima e' caduta alla terza lettura rifatta a mano; la seconda si leggeva
+nel codice.
+
+Corretto col D463.
+
+La regola: una prova che cade una volta ha visto qualcosa. Prima di
+rilanciarla si tiene la sua uscita; prima di scrivere «da sola passa» si
+cerca cosa cambia fra la volta che cade e quella che passa; e una soglia
+non si abbassa finche' non si sa perche' il numero e' sceso.
+
+## L'uscita della prova caduta, coperta dal giro dopo
+
+Il 28 novembre una prova dei Dot e' caduta a suite piena. Lo script che fa
+girare la suite scrive l'uscita di ogni prova in un file col suo nome, e
+al giro dopo lo riscrive. Ho rilanciato la suite, e' passata, e
+dell'uscita rossa non e' rimasto niente: quando l'11 dicembre sono andato
+a cercare quale controllo fosse caduto, non c'era. Ho creduto che bastasse
+sapere che era caduta.
+
+Corretto lo stesso giorno: lo script tiene da parte, col giorno e l'ora,
+l'uscita di ogni prova rossa.
+
+La regola: quello che serve a capire un guasto si mette al sicuro prima
+di riprovare. Riprovare e' proprio il gesto che lo cancella.
+
+## Diciassette spegnimenti, e nessuno scritto
+
+L'11 dicembre, verso le 23:53, il PC di sviluppo si e' spento di colpo, come
+se fosse mancata la corrente: due minuti dopo che avevo lanciato la suite
+Windows del D463, mentre compilava `nova-core` e `novad`. Me l'ha detto
+Gio. Solo allora ho aperto il registro di Windows: dall'11 ottobre gli
+spegnimenti di colpo sono diciassette (Kernel-Power 41), e Gio dice che
+succede quasi sempre mentre ci lavoro io.
+
+Non ne avevo scritto nessuno. Nei documenti c'era una riga sola, di
+passaggio, nel diario. Il 24 ottobre, otto minuti dopo una di quelle
+riaccensioni, avevo scritto lo script «leggero» della suite, con quattro
+processi: il rimedio c'e', il motivo no. Ogni volta ho
+ripreso da dove ero rimasto e ho creduto che uno spegnimento fosse una
+cosa del PC, non del progetto. Cosi' non ho mai contato quante volte, ne'
+guardato cosa girava.
+
+Non e' corretto, perche' la causa non la so: il carico fa scattare lo
+spegnimento, ma cosa cede (l'alimentatore, la presa) da un programma non si
+legge, e lo puo' guardare solo Gio. Quattro volte il PC si e' rispento da
+tre a dieci minuti dopo essersi riacceso, e li' non so cosa girasse. Per
+ora: e' una voce del piano coi numeri, e la suite Windows non si rilancia
+finche' Gio non dice come.
+
+La regola: un guasto della macchina che si ripete e' un fatto del
+progetto. Si scrive la prima volta, col giorno, l'ora e cosa girava, e si
+conta: alla diciassettesima e' tardi per chiedersi da quando.

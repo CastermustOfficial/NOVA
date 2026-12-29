@@ -12482,3 +12482,45 @@ aspetta e' la cosa da non lasciare mai in giro.
 
 Misurando ho trovato anche che l'accesso di Claude Code era scaduto, e che
 NOVA non lo sapeva. Detto a Gio: lo deve rifare lui.
+
+Lo stesso giorno, la sera, le prove che cadono ogni tanto. Ne avevo
+segnate quattro in due mesi, ognuna con la stessa frase: «da sola passa».
+Le ho prese una per una, e questa volta senza toccare niente prima di
+sapere perche'.
+
+La prima l'ho rifatta a mano tre volte di fila sul PC, a macchina ferma,
+e alla terza e' caduta: la ricerca dei modelli sul disco ha venti secondi,
+e ogni volta arriva un po' piu' in la'. La terza lettura trova un modello
+che le prime due non avevano trovato, completa la configurazione, la
+salva. E il salvataggio butta via quello che non conosce. Non era una
+prova instabile: era un difetto che si vedeva solo quando il disco era
+freddo al punto giusto.
+
+La seconda era una riga: «se ci sono risultati, basta cosi'». Letta la
+pagina mentre si carica, di risultati ce n'e' uno. La prova lo diceva da
+ottobre, e io ogni volta avevo abbassato la soglia: prima tre, poi due.
+
+Le altre due non le ho capite fino in fondo, e lo scrivo. A una ho tolto
+una gara che c'era; dell'altra ho fatto in modo che la prossima volta dica
+cosa ha visto.
+
+Gio intanto ha messo un paletto sugli strumenti dell'elenco: se ne prende
+l'idea, non il codice, e niente MCP. E quello d'attacco serve a provare
+NOVA mentre la si costruisce. E' diventata una regola scritta.
+
+Poi, a mezzanotte meno sette, il PC si e' spento. Avevo appena lanciato la
+suite Windows, la stessa che quel giorno era passata tre volte. Gio: «come
+una interruzione di corrente», e «quasi sempre mentre ci lavori tu». Nel
+registro di Windows ce n'erano diciassette in due mesi, e io non ne avevo
+scritto una. Il D463 resta li', con la suite a meta': prima di rilanciarla
+decide Gio come.
+
+## 13 dicembre 2026 — Un nome da tenere
+
+Gio ha trovato una cosa per la parte del codice dell'harness: VSRustium,
+VS Code rifatto in Rust. Il PC e' spento, e mi ha chiesto di segnarlo. Poi
+mi ha dato un secondo nome, RScode: e' lo stesso progetto, che nel
+frattempo ha cambiato nome, e la pagina nuova dice cose che la vecchia non
+diceva, una versione per Windows per prima. E' in `idea/`, con quello che
+ho potuto leggere e quello che non so: cosa intende prenderne, lo dira'
+lui.

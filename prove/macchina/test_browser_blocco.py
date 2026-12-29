@@ -146,20 +146,31 @@ try:
     # agente di integrazione continua si vede sempre - e si vedeva come
     # «Cannot read properties of null», che sembra un difetto di NOVA e non
     # lo era.
+    # Se non arriva, si dice cosa si e' visto per ultimo: lo stato del
+    # documento, o l'errore di chi glielo chiedeva. Il primo dicembre questa
+    # attesa e' scaduta una volta in CI (piano, voce 14) e la prova diceva
+    # solo «non e' comparso»: l'eccezione veniva buttata, e non si e' potuto
+    # sapere se la pagina era lenta, vuota, o se era CDP a non rispondere.
     scadenza = time.time() + 20
     pronta = False
+    visto = "nessuna risposta"
     while time.time() < scadenza:
         try:
-            if browser.valuta(
-                    "document.readyState === 'complete' && "
-                    "!!document.getElementById('campo')", sid, PORTA):
+            # Due secondi per domanda, non i venti di serie di `valuta`:
+            # con venti, una sola domanda rimasta senza risposta si mangiava
+            # tutta l'attesa, e di riprovare non c'era piu' il tempo.
+            stato = browser.valuta(
+                "JSON.stringify([document.readyState, "
+                "!!document.getElementById('campo'), location.href])", sid, PORTA, 2)
+            visto = f"stato {stato}"
+            if isinstance(stato, str) and stato.startswith('["complete",true'):
                 pronta = True
                 break
-        except Exception:                                      # noqa: BLE001
-            pass
+        except Exception as e:                                 # noqa: BLE001
+            visto = f"errore {type(e).__name__}: {e}"
         time.sleep(0.2)
     controlla("la pagina ha finito di caricarsi", pronta,
-              "il campo non e' comparso entro venti secondi")
+              f"il campo non e' comparso entro venti secondi; per ultimo: {visto}"[:400])
     if not pronta:
         raise SystemExit(1)
 

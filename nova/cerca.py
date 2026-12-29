@@ -112,7 +112,7 @@ _ESTRAI = r"""
       testo: testo(n.querySelector('.b_caption p, .b_lineclamp2, p')).slice(0, %d),
     });
   }
-  return {quanti: out.length, risultati: out.slice(0, %d)};
+  return {quanti: out.length, risultati: out.slice(0, %d), pronta: document.readyState === 'complete'};
 })()
 """
 
@@ -153,6 +153,8 @@ def cerca(domanda: str, quanti: int = 8, porta: int = PORTA,
         scadenza = time.time() + attesa
         d = {}
         ultimo = ""
+        # L'ultima lettura con dei risultati, di una pagina ancora a meta'.
+        a_meta: dict = {}
         while time.time() < scadenza:
             # Anche leggere la pagina e' parlare col browser, e fino al D364
             # un errore qui usciva come stack, contro la promessa di sopra.
@@ -165,8 +167,17 @@ def cerca(domanda: str, quanti: int = 8, porta: int = PORTA,
             except Exception as e:                             # noqa: BLE001
                 d, ultimo = {}, spiega(e)
             if d.get("quanti"):
-                break
+                # Una pagina che ha gia' dei risultati non li ha ancora tutti
+                # (D463): finche' il documento si sta caricando la lista
+                # cresce, e chi si fermava al primo risultato letto tornava
+                # con quello solo. Si aspetta che il documento sia finito;
+                # se non finisce entro la scadenza, vale l'ultima lettura.
+                if d.get("pronta") is not False:
+                    break
+                a_meta = d
             time.sleep(0.4)
+        if not d.get("quanti"):
+            d = a_meta or d
         if not d.get("quanti"):
             motivo = "il motore non ha dato risultati leggibili"
             if ultimo:

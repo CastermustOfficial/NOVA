@@ -998,116 +998,173 @@ quando la conversazione non c'e' piu'.
 
 ## Gli strumenti indicati da Gio l'11 dicembre
 
-Undici nomi, repository o skill, che Gio ha chiesto di segnare come
-strumenti possibili per NOVA. Per ognuno: cos'e' (letto l'11 dicembre dalle
-loro pagine, non provato), perche' potrebbe servire, cosa costerebbe.
-Nessuno e' installato. NOVA e' MIT: il codice AGPL non ci puo' entrare, si
-puo' solo usare il programma da fuori.
+Undici nomi, repository o skill, che Gio ha chiesto di segnare. Per
+ognuno: cos'e' (letto l'11 dicembre dalle loro pagine, non provato), cosa
+se ne prende, cosa costerebbe.
 
-Una cosa li lega quasi tutti: ClickUp, OpenSEO, Jellykit, diagram-design e
-Vulnerator si offrono come **server MCP**. NOVA ha il cancello verso i
-server MCP di altri (`nova-mcp-cliente`, CANT-11), ma nessun binario lo usa
-(voce 5 del piano), e viene dopo la difesa dalle prompt injection (voce 4):
-un server di altri e' testo che arriva da fuori. Finche' quelle due voci
-sono aperte, questi restano idee.
+**Come si prendono**, detto da Gio lo stesso giorno, e vale per tutti: di
+quei programmi non si prende il codice per avvolgerlo. Si guarda cosa
+serve e ha senso avere in NOVA, e lo si scrive in NOVA: sono
+un'ispirazione, non un copia e incolla. **Niente MCP**: nessuno di questi
+entra come server di altri a cui NOVA si collega. E lo strumento d'attacco
+serve a provare la sicurezza di NOVA mentre la si sviluppa, non ad
+aggredire: e' una regola, scritta anche in `CONTRIBUTING.md`.
 
-**Flectar Mail** (`flectar/mail`). *Cosa.* Un programma di posta, calendario
-e contatti scritto in Rust, leggero (circa 20 MB di memoria a riposo), con
-IMAP, JMAP e CalDAV; AGPL-3.0, ancora in alfa (0.1.0-alpha.7), con
-un'anteprima per Windows non firmata. *Perche'.* Il primo dicembre Gio ha
-chiesto a NOVA se aveva posta nuova, e NOVA non ha un modo suo di
-guardarla: passa dal browser. *Cosa costerebbe.* E' un programma con la
-sua finestra, non una libreria ne' un server MCP: NOVA potrebbe solo
-aprirlo e guardarlo come guarda gli altri. Per leggere la posta davvero
-serve una capacita' di NOVA (IMAP, con le credenziali nel suo archivio), ed
-e' un lavoro a se'; da Flectar si puo' imparare, non copiare.
+**Flectar Mail** (`flectar/mail`). *Cos'e'.* Un programma di posta,
+calendario e contatti scritto in Rust, leggero (circa 20 MB di memoria a
+riposo), con IMAP, JMAP e CalDAV; AGPL-3.0, ancora in alfa. *Cosa se ne
+prende.* L'idea che la posta si legge parlando coi protocolli, senza
+passare da una pagina: il primo dicembre Gio ha chiesto a NOVA se aveva
+posta nuova, e NOVA l'ha cercata nel browser. Una capacita' di NOVA che
+chiede alla casella «cosa c'e' di nuovo» (IMAP, o JMAP dove c'e'), con le
+credenziali nel suo archivio. *Cosa costerebbe.* Un lavoro a se': gli
+accessi di Gmail e di Outlook vogliono una registrazione propria, e
+leggere la posta di qualcuno e' la cosa piu' delicata che NOVA farebbe.
+Prima leggere e contare; scrivere e mandare, dopo e sotto conferma.
 
-**Vulnerator AI** (`irraz/vulnerator-ai`). *Cosa.* Un agente che fa prove
-di intrusione da solo: cinque contenitori Docker, con Kali e un browser
-comandati via MCP; MIT. Vuole Docker e una chiave OpenRouter. La sua
-pagina dice che di serie non ha limiti sul bersaglio, ne' consenso, ne'
-registro: va usato solo su bersagli propri. *Perche'.* Il codice di NOVA
-si tratta come sicurezza militare, e NOVA ha una porta di rete (il
-portale, D448): farla attaccare da qualcuno che non l'ha scritta. *Cosa
-costerebbe.* Un ambiente chiuso dove farlo girare (non il PC di sviluppo
-acceso com'e'), la spesa della chiave, e la decisione di Gio: e' uno
-strumento d'attacco, e il bersaglio lo sceglie lui.
+**Vulnerator AI** (`irraz/vulnerator-ai`). *Cos'e'.* Un agente che fa
+prove di intrusione da solo, a giri: osserva, si orienta col catalogo
+ATT&CK, decide, agisce. *Cosa se ne prende.* Il metodo, per le prove di
+sicurezza durante lo sviluppo: per ogni porta di NOVA (il portale, la
+pipe, i permessi dei Dot, quello che arriva da fuori come testo) un elenco
+di cosa proverebbe uno che vuole entrare, e una prova che lo fa davvero
+contro un demone di prova, a ogni commit che tocca quella porta. Una
+parte c'e' gia', sparsa (chi non saluta resta fuori, il codice che si
+butta dopo cinque sbagli, il pezzo troppo lungo); manca l'elenco, e manca
+chi lo scorre apposta. *Cosa costerebbe.* Scrivere l'elenco porta per
+porta, e una cartella di prove sua (`prove/sicurezza/`). Si punta solo su
+NOVA, sul PC di sviluppo, contro un demone che la prova accende e spegne.
 
-**Jellykit** (`jellykit.net`). *Cosa.* Un sito con 567 strumenti che girano
-nel browser (PDF, immagini, JSON e CSV, conversioni), e due indirizzi MCP
-pubblici. E' nato il 3 dicembre 2026; che i file non lascino il PC lo dice
-il sito, e non e' verificato. *Perche'.* Molti piccoli lavori sui file che
-NOVA oggi fa scrivendosi uno strumento in Python. *Cosa costerebbe.* Via
-MCP, le voci 4 e 5 del piano; e prima, sapere davvero dove vanno i file:
-un sito di una settimana non e' un posto a cui mandare i documenti di
-casa.
+**Jellykit** (`jellykit.net`). *Cos'e'.* Un sito con 567 piccoli strumenti
+che girano nel browser: PDF, immagini, JSON e CSV, conversioni. *Cosa se
+ne prende.* L'elenco, come lista della spesa: quali piccoli lavori sui
+file la gente chiede piu' spesso (unire e dividere un PDF, ridurre
+un'immagine, passare da CSV a JSON). NOVA oggi per ognuno si scrive uno
+strumento in Python al momento. Quelli che tornano possono diventare
+capacita' sue, sul PC, senza che un file esca. *Cosa costerebbe.* Poco per
+ognuno; il rischio e' farne cinquecento. Si comincia da quelli che Gio
+chiede davvero, contati nel registro delle azioni.
 
-**Harness² di Google Research** (`google-research/harness2`). *Cosa.* Un
-programma di ricerca (Apache 2.0, Python) che migliora da solo quello che
-sta intorno a un modello fermo: istruzioni, strumenti, memoria. Dentro un
-compito prova due varianti e tiene la migliore; fra un compito e l'altro
-scrive le lezioni. I guadagni che dichiara sono suoi, non verificati da
-altri. *Perche'.* E' il lavoro che su NOVA si fa a mano: il prompt, gli
-schemi degli strumenti, le istruzioni dei Dot. *Cosa costerebbe.* Gira coi
-modelli di Vertex AI e non ha un tetto di spesa: chi l'ha provato ha speso
-22 dollari per un compito solo. Su Windows non e' provato. L'idea (due
-varianti sullo stesso compito, tenere quella che si comporta meglio) si
-puo' rifare in piccolo sui banchi di NOVA senza il programma.
+**Harness² di Google Research** (`google-research/harness2`). *Cos'e'.*
+Un programma di ricerca che migliora da solo quello che sta intorno a un
+modello fermo: istruzioni, strumenti, memoria. Dentro un compito prova due
+varianti e tiene la migliore; fra un compito e l'altro scrive le lezioni.
+I guadagni che dichiara sono suoi, non verificati da altri. *Cosa se ne
+prende.* L'idea, in piccolo: sui banchi di NOVA (le domande di
+`QualeCervello`, la prova del compito dei Dot) far correre due versioni
+delle istruzioni sullo stesso compito e tenere quella che si comporta
+meglio, invece di ritoccarle a mano dopo ogni guasto. E le lezioni fra un
+compito e l'altro, che per i Dot in parte ci sono (il loro vault). *Cosa
+costerebbe.* Ogni confronto raddoppia i turni: sulla quota di un
+abbonamento va fatto di rado, e su compiti corti.
 
-**ClickUp.** *Cosa.* Il programma per progetti e compiti, col suo server
-MCP ufficiale. *Perche'.* Chi tiene i lavori li' potrebbe chiedere a NOVA
-«cosa ho da fare oggi». *Cosa costerebbe.* Le voci 4 e 5 del piano, e un
-conto ClickUp con l'accesso dato a NOVA.
+**ClickUp.** *Cos'e'.* Il programma per progetti e compiti. *Cosa se ne
+prende.* Com'e' fatta una vista «cosa ho da fare oggi»: NOVA ha i compiti
+dei Dot, le automazioni e i promemoria in tre posti, e nessuno che li
+metta in fila. *Cosa costerebbe.* Una capacita' che li legge tutti e tre
+e risponde in una lista. Parlare col ClickUp vero, per chi ci tiene i
+lavori, sarebbe un'altra cosa: una capacita' sulla sua API, con la chiave
+nell'archivio, se e quando serve a Gio.
 
-**Meeting notes** (una skill, per esempio `claude-office-skills`). *Cosa.*
+**Meeting notes** (una skill, per esempio `claude-office-skills`). *Cos'e'.*
 Un foglio di istruzioni che trasforma appunti o una trascrizione in un
-verbale: decisioni, cose da fare, chi le fa. Niente codice. *Perche'.* NOVA
-trascrive gia' la voce sul PC: da una riunione registrata al verbale manca
-solo il foglio. *Cosa costerebbe.* Poco: e' testo, si riscrive come ricetta
-di NOVA. Registrare una riunione vuole il consenso di chi parla, e quello
-non e' codice.
+verbale: decisioni, cose da fare, chi le fa. *Cosa se ne prende.* La forma
+del verbale, riscritta come ricetta di NOVA. NOVA trascrive gia' la voce
+sul PC: da una riunione registrata al verbale manca solo quella. *Cosa
+costerebbe.* Poco: e' testo. Registrare una riunione vuole il consenso di
+chi parla, e quello non e' codice.
 
-**OpenMontage** (`calesthio/OpenMontage`). *Cosa.* Un sistema che fa un
-video da una richiesta, guidando un assistente che programma: ricerca,
-copione, materiali, montaggio; AGPLv3, Python, FFmpeg e Node, con le
-istruzioni per Windows. C'e' una strada senza chiavi; generare video sul
-PC vuole la scheda video. *Perche'.* Un Dot che consegna un video invece di
-un rapporto. *Cosa costerebbe.* E' una cartella di progetto per Claude
-Code: la userebbe un Dot dal suo Claude Code, da fuori, senza che niente
-entri in NOVA (AGPL). La scheda video e' una sola, e i Dot gia' se la
-contendono.
+**OpenMontage** (`calesthio/OpenMontage`). *Cos'e'.* Un sistema che fa un
+video da una richiesta, a tappe: ricerca, copione, materiali, montaggio,
+con un tetto di spesa. *Cosa se ne prende.* Le tappe, come piano tipo di
+un progetto dei Dot che consegna un video, e l'idea del tetto di spesa
+dichiarato prima di cominciare. *Cosa costerebbe.* Il montaggio vero lo fa
+FFmpeg, che e' un programma e si lancia; generare video sul PC vuole la
+scheda video, che e' una sola e i Dot gia' se la contendono.
 
-**diagram-design** (`cathrynlavery/diagram-design`). *Cosa.* Una skill che
-disegna uno schema per richiesta, in un file HTML con SVG, coi colori di
-chi lo chiede; MIT, con le prove in CI anche su Windows. *Perche'.* I
-rapporti dei Dot e i documenti di NOVA non hanno una figura. *Cosa
-costerebbe.* Come skill, la usa un Dot dal suo Claude Code; come server
-MCP, le voci 4 e 5.
+**diagram-design** (`cathrynlavery/diagram-design`). *Cos'e'.* Una skill
+che disegna uno schema per richiesta, in un file HTML con SVG, coi colori
+di chi lo chiede. *Cosa se ne prende.* Le sue regole di disegno (un solo
+file che si apre da solo, pochi colori, le scritte dentro i riquadri), come
+ricetta: i rapporti dei Dot e i documenti di NOVA non hanno una figura.
+*Cosa costerebbe.* Una ricetta e una prova che il file prodotto si apre e
+ha quello che deve avere.
 
-**Superpowers** (`obra/superpowers`). *Cosa.* Un metodo di lavoro per gli
-assistenti che programmano, scritto come skill: prima la prova e poi il
-codice, la ricerca della causa prima della correzione, le attese su una
-condizione invece che su un tempo, la verifica prima di dire «fatto»; MIT.
-*Perche'.* I Dot che programmano lavorano dal loro Claude Code, e oggi il
-metodo glielo da' solo il testo del compito. *Cosa costerebbe.* Installarlo
-nel Claude Code dei Dot e misurare se le consegne migliorano (il banco
-c'e': la prova del compito, D445). Tre delle sue regole sono gia' le regole
-di questo progetto; quella sulle attese serve subito, per le prove che
-cadono a macchina occupata.
+**Superpowers** (`obra/superpowers`). *Cos'e'.* Un metodo di lavoro per
+gli assistenti che programmano, scritto come skill: prima la prova e poi
+il codice, la ricerca della causa prima della correzione, le attese su
+una condizione invece che su un tempo, la verifica prima di dire «fatto».
+*Cosa se ne prende.* Le regole che ai Dot che programmano mancano,
+riscritte nelle parole di NOVA dentro il testo dei loro compiti. Tre sono
+gia' le regole di questo progetto; quella sulle attese serve subito, per
+le prove che cadono a macchina occupata. *Cosa costerebbe.* Misurare se le
+consegne migliorano: il banco c'e', la prova del compito (D445).
 
-**Paperclip** (`paperclipai/paperclip`). *Cosa.* Un programma che
+**Paperclip** (`paperclipai/paperclip`). *Cos'e'.* Un programma che
 organizza squadre di agenti come un'azienda: organigramma, compiti,
-bilanci, approvazioni; MIT, un server Node con la sua pagina. *Perche'.*
-E' la stessa idea dell'azienda dei Dot (D385), fatta da altri: vale la
-pena di guardare cosa hanno risolto che ai Dot manca, a cominciare dai
-bilanci per agente. *Cosa costerebbe.* Leggere, non installare: NOVA la sua
-azienda ce l'ha, in Rust e dentro il demone.
+bilanci, approvazioni. *Cosa se ne prende.* Quello che hanno risolto e ai
+Dot manca, a cominciare dal bilancio per agente: oggi un Dot sa quanto
+tempo ha, non quanto puo' spendere. *Cosa costerebbe.* Leggere come
+l'hanno fatto, e una voce in piu' nel piano dell'azienda dei Dot (D385).
 
-**OpenSEO** (`every-app/open-seo`). *Cosa.* Uno strumento per la SEO
-(parole chiave, posizioni, verifiche di un sito), con un server MCP.
-*Perche'.* Un Dot che cura un sito. *Cosa costerebbe.* I dati vengono da
-DataForSEO, a pagamento a consumo, o dal servizio ospitato a 10 dollari al
-mese: una spesa vera, che decide Gio; e le voci 4 e 5 del piano.
+**OpenSEO** (`every-app/open-seo`). *Cos'e'.* Uno strumento per la SEO:
+parole chiave, posizioni, verifiche di un sito. *Cosa se ne prende.* La
+verifica di un sito, che non vuole dati a pagamento: NOVA ha un browser, e
+puo' girare le pagine di un sito e dire cosa manca (titoli, descrizioni,
+collegamenti rotti). *Cosa costerebbe.* Un compito tipo per un Dot. Le
+parole chiave e le posizioni vengono da un servizio a consumo: una spesa
+vera, e quella la decide Gio.
+
+## RScode (prima VSRustium), per la parte del codice dell'harness
+
+Indicato da Gio il 13 dicembre: «utilissimo per l'harness, proprio per la
+parte code». Prima col nome VSRustium, poi RScode: e' lo stesso progetto
+dello stesso autore (`rokartur/rscode`; il suo README si intitola ancora
+«VSRustium»), anche se di un cambio di nome le pagine non dicono niente.
+Segnato a PC spento, per non perderlo. Letto quel giorno dal README del
+repository (in una copia dell'11 dicembre) e dal sito `rscode.app`; non
+provato, e il resto del repository non l'ho aperto. Vale la regola degli
+strumenti dell'11 dicembre: se ne prende l'idea e la si scrive in NOVA, non
+il codice, e niente MCP.
+
+**Cos'e'.** VS Code rifatto come programma nativo in Rust, su GPUI: non e'
+un fork. Il banco di lavoro, l'editor e i servizi sono in Rust; le
+estensioni di VS Code girano senza modifiche nel loro extension host, su
+Bun, e si prendono da Open VSX; il terminale e' fatto con `libghostty-vt`.
+Licenza Apache-2.0. Lasciate fuori apposta le funzioni di IA, i servizi di
+Microsoft, la telemetria e il lavoro in remoto. L'hanno scritto degli
+agenti, in 1.997 sessioni dal 23 novembre all'11 dicembre, controllando
+pezzo per pezzo contro l'originale: un registro (`port/ledger.md`) con una
+riga per ogni cartella di VS Code, tutte segnate «1:1», dove «1:1» vuol
+dire che passano le prove dell'originale o un controllo che ha un nome.
+
+Le due pagine non dicono le stesse cose, e lo segno. Il README parla di
+VS Code 1.148.0 e di 439 parti, il sito di 1.150.0 e di 442. **Su Windows**
+il README dice «in progress», con quel lavoro al 2%; il sito offre una
+«pre-release» per x64 e arm64, come installatore non firmato e come `.zip`
+portatile. Per macOS le versioni sono firmate; per Linux e' un'anteprima.
+
+**Perche'.** Nell'harness il codice si scrive in Monaco, dentro la finestra
+web del guscio (D336). Le cose che se ne possono prendere sono tre, e Gio
+non ha ancora detto quale intende: va chiesto prima di lavorarci.
+
+- **Le estensioni di VS Code fuori da VS Code.** Come fanno girare
+  l'extension host senza Electron. Sarebbe la strada per avere
+  nell'harness quello che in VS Code fanno le estensioni, senza
+  riscriverlo.
+- **Un editor nativo in Rust** al posto di Monaco nella finestra web: come
+  hanno fatto il modello del testo, la vista e il cursore.
+- **Il metodo.** Un registro delle parti, e per ognuna una prova che dice
+  se e' uguale all'originale: e' un modo di far lavorare degli agenti su un
+  lavoro lungo e di sapere a che punto sono. Ai Dot che programmano manca.
+
+**Cosa costerebbe.** Prima leggere il repository vero: `CONTRIBUTING.md`,
+`port/notes.md`, `port/ledger.md`. Provarlo sul PC di sviluppo vuol dire
+metterci un programma non firmato, in pre-release: lo decide Gio. Due cose
+da pesare prima di tutto: GPUI disegna da se' la sua finestra e il guscio
+di NOVA e' una finestra web, e non so se e come le due stanno insieme; e
+l'extension host vuole Bun accanto a NOVA, un programma in piu' da portare,
+quando per i Dot il 7 ottobre si era deciso «niente Node ne' Docker».
 
 ## La CLI accesa: quello che non c'e' ancora
 
@@ -1139,3 +1196,19 @@ offre). *Perche'.* Chi ha un altro abbonamento paga lo stesso avvio a ogni
 domanda. *Cosa costerebbe.* Per ognuna, provare cosa sa fare davvero, come
 si e' fatto con Antigravity: il nome dell'evento giusto non era scritto da
 nessuna parte.
+
+## Un comando che legge non cerca i modelli sul disco
+
+**Cosa.** Ogni comando di `python -m nova` passa da `_prepare_config`, che
+se nella configurazione manca il modello lo cerca sul disco, con un tetto
+di venti secondi. Misurato l'11 dicembre sul PC di sviluppo con una
+configurazione vuota: venti secondi a comando, tre volte di fila, anche
+per chiedere solo le statistiche della memoria. I comandi che leggono e
+basta potrebbero saltare la ricerca.
+
+**Perché.** Chi non ha un modello sul PC (usa Claude Code, o un'altra CLI)
+aspetta venti secondi a ogni comando, per sempre.
+
+**Cosa costerebbe.** Poco: dire quali comandi completano la configurazione
+e quali no. Riguarda solo il Python da riga di comando, che il guscio non
+chiama piu': per questo e' un'idea e non una voce del piano.

@@ -224,6 +224,6 @@ pub const ESTRAI: &str = r#"
       testo: testo(n.querySelector('.b_caption p, .b_lineclamp2, p')).slice(0, %d),
     });
   }
-  return {quanti: out.length, risultati: out.slice(0, %d)};
+  return {quanti: out.length, risultati: out.slice(0, %d), pronta: document.readyState === 'complete'};
 })()
 "#;

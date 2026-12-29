@@ -811,6 +811,8 @@ class Config:
         dati.pop("errore_caricamento", None)
         dati.pop("guardie_aggiunte", None)
         dati.pop("sezioni_ignorate", None)
+        # Quello che nel file c'e' e le classi non conoscono resta (D463).
+        _tieni_le_sconosciute(self, dati, path)
         # newline esplicito e nessun BOM: il file lo rileggono anche altri
         # Di fianco e poi rinomina: qui dentro puo' esserci una chiave API, e
         # una configurazione troncata vuol dire NOVA che riparte come appena
@@ -860,6 +862,42 @@ class Config:
         _traccia_config("letto", path, finale.brains.claude_max_turns)
         _traccia_guardie(finale.guardie_aggiunte)
         return finale
+
+
+def _tieni_le_sconosciute(cfg: Config, dati: dict[str, Any], path: Path) -> None:
+    """Rimette in `dati` le chiavi che nel file ci sono e le classi non
+    conoscono, cosi' un salvataggio non le butta via (D463).
+
+    `save()` scrive `asdict(self)`: solo i campi delle classi. Il file pero'
+    lo scrive anche il pannello, che e' in Rust e lavora sul JSON intero, e
+    una chiave nata li' prima che una classe la impari spariva al primo
+    salvataggio fatto da qui. La regola «leggere non scrive» copriva il caso
+    piu' frequente, non il difetto: quando l'autoconfigurazione completa
+    davvero qualcosa il salvataggio e' giusto, e la chiave andava persa lo
+    stesso. Era la prova che cadeva «una volta ogni tanto»: la ricerca dei
+    modelli ha venti secondi, a disco freddo non arriva in fondo, e la
+    lettura dopo trova quello che la prima non aveva trovato.
+
+    Un livello, come `_merge`: le chiavi in testa al file, e quelle dentro
+    una sezione. Dentro un campo che le classi conoscono comanda il valore
+    di adesso: una CLI tolta resta tolta. Se il file non si legge non c'e'
+    niente da tenere.
+    """
+    try:
+        vecchi = json.loads(path.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return
+    if not isinstance(vecchi, dict):
+        return
+    for chiave, valore in vecchi.items():
+        if chiave in NON_SI_CARICANO:
+            continue
+        if chiave not in dati:
+            dati[chiave] = valore
+        elif (isinstance(valore, dict) and isinstance(dati[chiave], dict)
+              and is_dataclass(getattr(cfg, chiave, None))):
+            for k, v in valore.items():
+                dati[chiave].setdefault(k, v)
 
 
 def _pulisci_cli(cfg: Config) -> None:

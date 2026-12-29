@@ -19,6 +19,16 @@ La regola: un comando che **legge** non tocca la configurazione. Se
 l'autoconfigurazione ha davvero completato qualcosa, quello si salva - e' il
 suo mestiere. Altrimenti il file resta com'e', byte per byte.
 
+E quando si salva davvero, le chiavi che le classi non conoscono restano
+(D463). Questa prova e' caduta una volta, il 27 novembre, e la causa era
+quella: la ricerca dei modelli ha venti secondi, a disco freddo non arriva
+in fondo, e la seconda lettura trovava il modello che la prima non aveva
+trovato. Completava, salvava, e il salvataggio buttava la chiave. Misurato
+l'11 dicembre sul PC Windows, a macchina ferma: nessun modello alla prima
+lettura, nessuno alla seconda, trovato alla terza. Per questo la seconda
+parte adesso parte da una configurazione a cui non manca niente (se no
+prova quanto e' veloce il disco), e la terza guarda il salvataggio vero.
+
 # banco: attesa 120
 """
 import json
@@ -155,6 +165,17 @@ with tempfile.TemporaryDirectory() as tmp:
         # seconda chiamata la fa sparire, il difetto e' tornato.
         dati = json.loads(f.read_text(encoding="utf-8-sig"))
         dati["canarino"] = "questa chiave non e' di nessuna classe"
+        # Il modello e il runtime ci sono, e sono due file veri: alla
+        # seconda chiamata non c'e' niente da completare, su nessuna
+        # macchina. Senza, la prima chiamata puo' non aver trovato un modello
+        # che la seconda trova (la ricerca ha un tetto di tempo), e allora
+        # la seconda salva a ragione: la prova cadeva per quello.
+        finto_gguf = casa / "modello.gguf"
+        finto_gguf.write_bytes(b"GGUF" + b"\0" * 64)
+        finto_exe = casa / "llama-server.exe"
+        finto_exe.write_bytes(b"\0")
+        dati.setdefault("server", {})["model_path"] = str(finto_gguf)
+        dati["server"]["binary"] = str(finto_exe)
         f.write_text(json.dumps(dati, indent=2), encoding="utf-8")
         prima = (f.stat().st_mtime_ns, f.read_bytes())
         time.sleep(1.1)
@@ -167,6 +188,48 @@ with tempfile.TemporaryDirectory() as tmp:
         controlla("e non butta via le chiavi che non conosce",
                   b"canarino" in dopo[1],
                   "e' cosi' che spariva il modello scelto dal pannello")
+
+print("\n3. un salvataggio vero tiene le chiavi che non conosce (D463)")
+
+with tempfile.TemporaryDirectory() as tmp:
+    f = Path(tmp) / "config.json"
+    cfg = Config()
+    cfg.save(f)
+    dati = json.loads(f.read_text(encoding="utf-8-sig"))
+    # Come le scriverebbe il pannello prima che una classe le impari: una
+    # chiave in testa, una sezione intera, e una chiave dentro una sezione
+    # che c'e'.
+    dati["canarino"] = "in testa al file"
+    dati["sezione_di_domani"] = {"accesa": True, "porta": 4242}
+    dati["voice"]["manopola_di_domani"] = 7
+    dati["brains"]["cli"]["da_togliere"] = {"binary": "x"}
+    f.write_text(json.dumps(dati, indent=2), encoding="utf-8")
+    cfg = Config.load(f)
+    controlla("la configurazione con le chiavi di domani si legge",
+              not cfg.errore_caricamento and "da_togliere" in cfg.brains.cli, cfg.errore_caricamento)
+    # Un cambiamento vero, di quelli che fanno salvare; e una CLI tolta.
+    cfg.server.port = 9191
+    cfg.brains.cli.pop("da_togliere")
+    cfg.save(f)
+    dopo = json.loads(f.read_text(encoding="utf-8-sig"))
+    controlla("quello che e' cambiato e' scritto", dopo["server"]["port"] == 9191, str(dopo["server"].get("port")))
+    controlla("la chiave in testa al file c'e' ancora", dopo.get("canarino") == "in testa al file")
+    controlla("la sezione che nessuna classe conosce c'e' ancora, intera",
+              dopo.get("sezione_di_domani") == {"accesa": True, "porta": 4242}, str(dopo.get("sezione_di_domani")))
+    controlla("e la chiave nuova dentro una sezione che c'e'",
+              dopo["voice"].get("manopola_di_domani") == 7, str(dopo["voice"].get("manopola_di_domani")))
+    controlla("ma dentro un campo che le classi conoscono comanda il valore di adesso: la CLI tolta resta tolta",
+              "da_togliere" not in dopo["brains"]["cli"], str(sorted(dopo["brains"]["cli"])))
+    controlla("i campi di diagnostica non finiscono nel file",
+              not any(k in dopo for k in ("errore_caricamento", "guardie_aggiunte", "sezioni_ignorate")))
+    # La copia buona e' uguale al file: il demone li confronta (D410).
+    copia = f.parent / "copie-buone" / f.name
+    controlla("e la copia buona e' uguale al file", copia.read_bytes() == f.read_bytes())
+    # Un file che non si legge non ferma il salvataggio.
+    f.write_text("{ rotto", encoding="utf-8")
+    Config().save(f)
+    controlla("se il file di prima non si legge, si salva lo stesso",
+              json.loads(f.read_text(encoding="utf-8-sig"))["server"]["port"] == Config().server.port)
 
 print(f"\n{passati} passate, {len(falliti)} fallite")
 for n in falliti:

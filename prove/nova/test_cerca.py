@@ -102,6 +102,40 @@ try:
                                       "TypeError: document.body is null"),
               esploso or str(r))
     controlla("e la scheda si chiude lo stesso", chiuse == ["s1"], str(chiuse))
+
+    # Una pagina che ha gia' un risultato ma si sta ancora caricando non e'
+    # finita (D463). La ricerca si fermava alla prima lettura non vuota: e'
+    # cosi' che questa prova, due volte in ottobre, ha avuto dal motore vero
+    # «un risultato solo».
+    def pagina(quanti, pronta):
+        return {"quanti": quanti, "pronta": pronta,
+                "risultati": [{"titolo": f"t{i}", "url": f"https://x/{i}", "testo": ""} for i in range(quanti)]}
+
+    letture = [pagina(1, False), pagina(4, False), pagina(10, True)]
+    fatte: list[int] = []
+
+    def valuta_a_meta(*_a, **_k):
+        fatte.append(1)
+        return letture[min(len(fatte), len(letture)) - 1]
+
+    cerca.browser.valuta = valuta_a_meta
+    r = cerca.cerca("qualcosa", quanti=10, porta=59999, attesa=10)
+    controlla("una pagina letta a meta' si rilegge finche' il documento non e' finito",
+              r.get("ok") and len(r.get("risultati") or []) == 10 and len(fatte) == 3,
+              f"{len(r.get('risultati') or [])} risultati in {len(fatte)} letture")
+    # Se non finisce mai, alla scadenza vale l'ultima lettura: meglio quattro
+    # risultati che un «non ho trovato niente».
+    letture = [pagina(1, False), pagina(4, False)]
+    fatte.clear()
+    r = cerca.cerca("qualcosa", quanti=10, porta=59999, attesa=2)
+    controlla("e se il documento non finisce, alla scadenza vale quello che si e' letto per ultimo",
+              r.get("ok") and len(r.get("risultati") or []) == 4, str(r)[:200])
+    # Un copione che non dice «pronta» (una pagina vecchia) non fa aspettare.
+    letture = [{"quanti": 2, "risultati": pagina(2, True)["risultati"]}]
+    fatte.clear()
+    r = cerca.cerca("qualcosa", quanti=10, porta=59999, attesa=10)
+    controlla("chi non dice se ha finito non fa aspettare nessuno",
+              r.get("ok") and len(r.get("risultati") or []) == 2 and len(fatte) == 1, str(len(fatte)))
 finally:
     cerca.avvia, cerca.browser.avvia = avvia_vero, avvia_lavoro_vero
     cerca.browser.apri, cerca.browser.valuta, cerca._chiudi = apri_vero, valuta_vero, chiudi_vero

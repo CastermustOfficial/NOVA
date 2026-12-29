@@ -183,6 +183,8 @@ fn risultati_nella(scheda: &Value, quanti: usize) -> Result<Vec<motori::Risultat
     let scadenza = Instant::now() + Duration::from_secs(ricerca::ATTESA_RISULTATI_S);
     // L'errore dell'ultima lettura, se l'ultima lettura e' fallita.
     let mut ultimo: Option<String> = None;
+    // L'ultima lettura con dei risultati, di una pagina ancora a meta'.
+    let mut a_meta: Vec<motori::Risultato> = Vec::new();
     while Instant::now() < scadenza {
         // Una pagina ancora a meta' puo' rispondere con un errore: si
         // riprova fino alla scadenza, come il Python dal D364, e se l'ultima
@@ -198,16 +200,28 @@ fn risultati_nella(scheda: &Value, quanti: usize) -> Result<Vec<motori::Risultat
             Ok(r) => match nova_browser::errore_di_pagina(&r) {
                 Some(e) => Some(e),
                 None => {
-                    let letti =
-                        ricerca::letti(nova_browser::valore_di(&r).unwrap_or(&Value::Null), quanti);
+                    let valore = nova_browser::valore_di(&r).unwrap_or(&Value::Null);
+                    let letti = ricerca::letti(valore, quanti);
                     if !letti.is_empty() {
-                        return Ok(letti);
+                        // Una pagina che ha gia' dei risultati non li ha
+                        // ancora tutti (D463): si aspetta che il documento
+                        // sia finito. Fino a qui ci si fermava alla prima
+                        // lettura non vuota, e una pagina letta mentre si
+                        // caricava dava un risultato solo.
+                        if ricerca::pagina_finita(valore) {
+                            return Ok(letti);
+                        }
+                        a_meta = letti;
                     }
                     None
                 }
             },
         };
         std::thread::sleep(Duration::from_millis(ricerca::PASSO_MS));
+    }
+    // Il documento non ha finito entro la scadenza: vale l'ultima lettura.
+    if !a_meta.is_empty() {
+        return Ok(a_meta);
     }
     Err(senza_risultati(ultimo.as_deref()))
 }
@@ -506,6 +520,47 @@ mod prove {
         assert_eq!(v.aperti, ["https://www.bing.com/search?q=gatti+neri"]);
         assert_eq!(v.domande, 2, "la prima pagina era ancora vuota");
         assert_eq!(v.chiusi, ["s1"]);
+    }
+
+    /// D463: una pagina che ha gia' un risultato ma si sta ancora caricando
+    /// non e' finita. Si aspetta che il documento sia completo, e si leggono
+    /// tutti; prima ci si fermava al primo, ed e' cosi' che una ricerca
+    /// tornava ogni tanto con un risultato solo.
+    #[test]
+    fn col_browser_una_pagina_a_meta_si_aspetta_che_finisca() {
+        let uno = json!({"titolo": "Gatti", "url": "https://gatti.it", "testo": ""});
+        let due = json!({"titolo": "Neri", "url": "https://neri.it", "testo": ""});
+        let tre = json!({"titolo": "Bianchi", "url": "https://bianchi.it", "testo": ""});
+        let (porta, visto) = browser_finto(
+            true,
+            vec![
+                json!({"quanti": 1, "risultati": [uno.clone()], "pronta": false}),
+                json!({"quanti": 2, "risultati": [uno.clone(), due.clone()], "pronta": false}),
+                json!({"quanti": 3, "risultati": [uno, due, tre], "pronta": true}),
+            ],
+        );
+        let r = col_browser(porta, "gatti", 6).unwrap();
+        assert_eq!(r.len(), 3, "{}", scaricata::elenco(&r));
+        let v = visto.lock().unwrap();
+        assert_eq!(
+            v.domande, 3,
+            "le prime due letture erano di una pagina a meta'"
+        );
+        assert_eq!(v.chiusi, ["s1"]);
+    }
+
+    /// E una pagina che non finisce mai di caricarsi: alla scadenza vale
+    /// quello che si e' letto per ultimo, non «nessun risultato».
+    #[test]
+    fn col_browser_una_pagina_che_non_finisce_da_quello_che_ha() {
+        let uno = json!({"titolo": "Gatti", "url": "https://gatti.it", "testo": ""});
+        let (porta, visto) = browser_finto(
+            true,
+            vec![json!({"quanti": 1, "risultati": [uno], "pronta": false})],
+        );
+        let r = col_browser(porta, "gatti", 6).unwrap();
+        assert_eq!(scaricata::elenco(&r), "1. Gatti\n   https://gatti.it");
+        assert_eq!(visto.lock().unwrap().chiusi, ["s1"]);
     }
 
     /// Una pagina che non mostra mai risultati: si aspetta fino alla

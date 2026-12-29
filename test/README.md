@@ -97,7 +97,7 @@ Cosa serve: niente: puro Python, la prima versione di NOVA.
 | `test_avvio_veloce.py` | Accendere NOVA non deve costare piu' del necessario. |
 | `test_catalogo.py` | Senza scheda video non si scarica un modello che non si potra' usare. |
 | `test_categorie.py` | Verifica la regola strutturale: certe categorie salgono da sole. |
-| `test_cerca.py` | Cercare e leggere il web senza aprire una finestra. |
+| `test_cerca.py` | Cercare e leggere il web senza aprire una finestra; e, senza browser, una pagina dei risultati letta a meta' si rilegge finche' il documento non e' finito (D463). |
 | `test_configurazione_non_perde_niente.py` | Tutto cio' che si salva si rilegge. Dal D410 salvare scrive anche la copia buona, uguale al file, nella cartella che guarda il demone. |
 | `test_core_client_riprova.py` | Il client del demone aspetta e riprova se la pipe e' occupata, per un secondo d'orologio anche quando le pause durano piu' del chiesto, e poi lo dice; non riprova se la pipe non c'e' (D368). |
 | `test_dati.py` | «Dove sono i miei dati?» e' una domanda di fiducia. |
@@ -112,7 +112,7 @@ Cosa serve: niente: puro Python, la prima versione di NOVA.
 | `test_kb_qualita.py` | I difetti che non perdevano dati ma degradavano la memoria col tempo. |
 | `test_kb_review2.py` | I nove rilievi della seconda review incrociata. |
 | `test_kb_store.py` | I quattro difetti che facevano perdere dati veri, gia' scritti su disco. |
-| `test_leggere_non_scrive.py` | Leggere non scrive. |
+| `test_leggere_non_scrive.py` | Leggere non scrive; e un salvataggio vero tiene le chiavi che le classi non conoscono, in testa al file e dentro una sezione (D463). |
 | `test_mcp_strumenti.py` | Il server MCP di NOVA: dichiara quello che sa fare, e sa fare quello che dichiara. |
 | `test_memoria_seconda_strada.py` | COM-15. La domanda non e' «hai chiamato kb_note?», e' «te lo sei ricordato?». |
 | `test_percorsi_ostili.py` | Spazi, accenti, apostrofi, parentesi, e percorsi lunghissimi. |
@@ -251,7 +251,7 @@ Cosa serve: una macchina vera: Windows, uno schermo, l'audio, Chrome.
 | `test_app_finestre.py` | Avviare, portare davanti e chiudere: senza modelli di ricerca. |
 | `test_app_installate.py` | L'elenco delle applicazioni, chiesto al registro invece che a PowerShell. |
 | `test_appunti.py` | Gli appunti chiamati direttamente, senza shell in mezzo. |
-| `test_browser_blocco.py` | Le due mani nuove sul browser: incollare un blocco e consegnare un file. |
+| `test_browser_blocco.py` | Le due mani nuove sul browser: incollare un blocco e consegnare un file. Se la pagina di prova non arriva, dice cosa ha visto per ultimo (D463). |
 | `test_cestino.py` | Cancellare in un modo che si puo' disfare, anche se il nome ha un apostrofo. |
 | `test_finestre.py` | Le finestre aperte, chieste a Windows invece che a PowerShell. |
 | `test_modello_flag.py` | Come si accende il modello: i flag che cambiano il doppio dei numeri. |

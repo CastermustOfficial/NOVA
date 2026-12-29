@@ -81,9 +81,19 @@ pub fn da_chiedere(quanti: usize) -> i64 {
     quanti.clamp(1, 25) as i64
 }
 
+/// La pagina ha finito di caricarsi, per quello che dice il copione (D463)?
+///
+/// Finche' il documento si sta caricando la lista dei risultati cresce: chi
+/// la legge allora ne trova uno, o tre, e non sa che ne stanno arrivando
+/// altri. Il copione dice `pronta` quando il documento e' completo. Solo un
+/// «no» detto vale no: un copione che non lo dice non fa aspettare nessuno.
+pub fn pagina_finita(valore: &Value) -> bool {
+    valore.get("pronta").and_then(Value::as_bool) != Some(false)
+}
+
 /// I risultati, da quello che il copione ha restituito.
 ///
-/// Il copione torna `{quanti, risultati: [{titolo, url, testo}]}`, gia'
+/// Il copione torna `{quanti, risultati: [{titolo, url, testo}], pronta}`, gia'
 /// tagliati alla lunghezza del Python. Finche' `quanti` e' zero la pagina non
 /// e' ancora pronta, o non ha risultati: si torna un elenco vuoto, e chi
 /// chiama decide se aspettare ancora.
