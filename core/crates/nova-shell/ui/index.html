@@ -399,7 +399,9 @@ ascolta?.('nova://evento', ev => {
   const e = ev.payload || {};
   permessi.evento(e);
   if (e.topic === 'voce.muto') {
-    nota(T(e.dati?.muto ? 'il microfono non consegna niente' : 'microfono di nuovo attivo'));
+    nota(T(!e.dati?.muto ? 'microfono di nuovo attivo'
+      : e.dati.assente ? 'non trovo il microfono: riprendo da sola quando torna'
+      : 'il microfono non consegna niente'));
   }
   if (e.topic === 'voce.ripiego') {
     nota(T('voce locale: ') + String(e.dati?.motivo || '').slice(0, 80));

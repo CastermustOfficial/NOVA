@@ -3770,3 +3770,53 @@ La regola: a un modello che risponde da solo si scrive anche quello che
 non sa di non sapere. E le prime domande da fargli, prima di consegnarlo,
 sono quelle che farebbe chiunque: che ore sono, che giorno e', cosa sai
 fare.
+
+## Diciotto giorni di lavoro in una copia sola
+
+Il D463 e il D464 aspettavano la suite Windows, e quella aspettava Gio. Non
+si committa col rosso, ne' col non provato: giusto. Ma intanto tutto il
+lavoro stava solo nell'ambiente nel cloud, che non e' mio per sempre. Il 29
+dicembre l'ho ritrovato vuoto: niente repository, niente script, niente
+appunti.
+
+Non si e' perso niente, per fortuna piu' che per merito: a ogni giro la
+patch la scrivevo in una cartella che e' rimasta. Le ho riapplicate, e le
+impronte degli alberi erano quelle. L'unica riga fuori dalle patch, la voce
+18 del piano, era ancora nella conversazione.
+
+La regola: un lavoro che aspetta si mette in due posti il giorno stesso, e
+uno e' il PC. «Non committato» vuol dire non finito, non vuol dire senza
+copia. E un'impronta scritta accanto alla patch e' quello che dopo permette
+di dire «e' lui».
+
+## La prova che si saltava da sola
+
+Per il microfono scollegato (D465) ho scritto una prova, e l'ho fatta cadere
+togliendo la correzione, come faccio sempre. Non e' caduta: «sette passate,
+zero fallite». La parte che contava cominciava con «se nel registro c'e' la
+riga nuova», e quella riga la scrive la correzione: senza la correzione la
+prova concludeva che il microfono c'era, e saltava proprio il pezzo da
+provare.
+
+La regola: quando una prova si salta, il motivo per saltarla non puo' venire
+da quello che sta provando. Lo si guarda da fuori: il sistema, un file, una
+variabile. E togliere la correzione per vederla cadere non e' una formalita':
+questa volta era l'unico modo di accorgersene.
+
+## Uno spegnimento che era un dito
+
+Il 29 dicembre ho visto nel registro di Windows un arresto improvviso del 27
+alle 02:43, quando io non lavoravo, e l'ho scritto a Gio come una prova: le
+compilazioni non bastano a spiegare gli spegnimenti, guarda l'alimentatore.
+L'aveva spento lui, dal pulsante di accensione.
+
+Quell'evento dice «si e' spento senza salutare», non dice perche'. Io l'ho
+contato insieme agli altri perche' andava d'accordo con quello che pensavo
+gia'. Poi ho cercato nell'evento il campo del pulsante: e' zero anche quel
+giorno, quindi nemmeno degli altri diciassette il registro sa dire la causa.
+
+Corretto lo stesso giorno: piano e diario, prima del commit.
+
+La regola: quando un fatto puo' avere una spiegazione banale che sa solo chi
+era li', prima si chiede e poi si conclude. E un caso che conferma quello che
+pensavo si controlla piu' degli altri, non meno.

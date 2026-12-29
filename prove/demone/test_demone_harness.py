@@ -290,10 +290,12 @@ try:
             d = fitz.open(str(f))
             # Dove sta il giallo sono i quattro angoli (`vertices`), non il
             # rettangolo dell'annotazione: PyMuPDF lo allarga di qualche
-            # punto per sicurezza, e chi legge colora gli angoli.
+            # punto per sicurezza, e chi legge colora gli angoli. Di una nota
+            # conta l'angolo in alto a sinistra: l'icona e' grande quanto
+            # vuole chi la scrive (venti punti fino a PyMuPDF 1, sedici dal 2).
             fuori = [(n, a.type[1],
                       [round(c) for v in (a.vertices or []) for c in v] if a.type[1] == "Highlight"
-                      else [round(x) for x in a.rect],
+                      else [round(x) for x in a.rect][:2 if a.type[1] == "Text" else 4],
                       a.info.get("content", ""), a.info.get("title", ""))
                      for n, pg in enumerate(d) for a in pg.annots()]
             d.close()

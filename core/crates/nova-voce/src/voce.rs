@@ -64,14 +64,15 @@ impl Voce {
         Ok(fuori)
     }
 
-    /// Testo -> altoparlanti. Ritorna quando ha finito di parlare.
-    pub fn parla(&self, testo: &str) -> Result<f32> {
+    /// Testo -> altoparlanti, dall'uscita scelta o dalla predefinita.
+    /// Ritorna quando ha finito di parlare.
+    pub fn parla(&self, testo: &str, uscita: Option<&str>) -> Result<f32> {
         let campioni = self.campioni(testo)?;
         if campioni.is_empty() {
             return Ok(0.0);
         }
         let durata = campioni.len() as f32 / FREQUENZA as f32;
-        audio::riproduci(&campioni, FREQUENZA)?;
+        audio::riproduci(uscita, &campioni, FREQUENZA)?;
         Ok(durata)
     }
 }

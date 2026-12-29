@@ -174,9 +174,19 @@ fn avvia_scarico() {
 
 /// Il microfono scelto nella configurazione, se ce n'e' uno.
 pub(crate) fn microfono_scelto() -> Option<String> {
+    dispositivo_scelto("microfono")
+}
+
+/// L'uscita da cui parla NOVA, scelta nella configurazione (D465); senza,
+/// quella predefinita del sistema. Si rilegge a ogni frase.
+pub(crate) fn uscita_scelta() -> Option<String> {
+    dispositivo_scelto("uscita")
+}
+
+fn dispositivo_scelto(quale: &str) -> Option<String> {
     configurazione_utente()?
         .get("voice")?
-        .get("microfono")?
+        .get(quale)?
         .as_str()
         .map(str::to_string)
         .filter(|s| !s.trim().is_empty())
@@ -448,7 +458,7 @@ async fn dal_dispositivo(bocca: &crate::bocche::Lontana, campioni: Vec<f32>) -> 
             tracing::warn!(perche = %perche, "la voce torna agli altoparlanti del PC");
             let durata = campioni.len() as f32 / nova_voce::FREQUENZA as f32;
             tokio::task::spawn_blocking(move || {
-                nova_voce::riproduci(&campioni, nova_voce::FREQUENZA)
+                nova_voce::riproduci(uscita_scelta().as_deref(), &campioni, nova_voce::FREQUENZA)
             })
             .await
             .map_err(|e| anyhow!("{e}"))??;
@@ -478,9 +488,11 @@ async fn pronuncia(
         if cliente.utilizzabile() {
             let da_dire = testo.to_string();
             let esito = match &lontana {
-                None => tokio::task::spawn_blocking(move || cliente.parla(&da_dire))
-                    .await
-                    .map_err(|e| anyhow!("{e}"))?,
+                None => tokio::task::spawn_blocking(move || {
+                    cliente.parla(&da_dire, uscita_scelta().as_deref())
+                })
+                .await
+                .map_err(|e| anyhow!("{e}"))?,
                 Some(bocca) => {
                     match tokio::task::spawn_blocking(move || cliente.campioni(&da_dire))
                         .await
@@ -531,9 +543,11 @@ async fn pronuncia(
     *motore().ultimo_uso.lock().await = Some(std::time::Instant::now());
     let da_dire = testo.to_string();
     let durata = match &lontana {
-        None => tokio::task::spawn_blocking(move || voce.parla(&da_dire))
-            .await
-            .map_err(|e| anyhow!("{e}"))??,
+        None => {
+            tokio::task::spawn_blocking(move || voce.parla(&da_dire, uscita_scelta().as_deref()))
+                .await
+                .map_err(|e| anyhow!("{e}"))??
+        }
         Some(bocca) => {
             let campioni = tokio::task::spawn_blocking(move || voce.campioni(&da_dire))
                 .await
@@ -899,7 +913,7 @@ impl Capability for DispositiviCap {
     fn info(&self) -> CapabilityInfo {
         CapabilityInfo {
             name: "voce.dispositivi".into(),
-            description: "Microfoni e uscite audio disponibili, e quale e' scelto.".into(),
+            description: "Microfoni e uscite audio disponibili, e quali sono scelti.".into(),
             risk: Risk::Safe,
             category: "voce".into(),
             schema: schema(&[]),
@@ -914,6 +928,7 @@ impl Capability for DispositiviCap {
             "microfoni": ingressi,
             "uscite": uscite,
             "scelto": microfono_scelto(),
+            "uscita_scelta": uscita_scelta(),
         }))
     }
 }

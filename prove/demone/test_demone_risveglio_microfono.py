@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Il microfono scelto nel pannello vale dal giro dopo, senza riavviare (D464).
+"""Il microfono del risveglio: cambia senza riavviare (D464), e se manca si
+aspetta (D465).
 
 Il 21 dicembre Gio ha scelto dal pannello il microfono di una cassa. Il
 pannello lo mostrava come scelto, e NOVA ha continuato ad ascoltare dalle
@@ -10,8 +11,15 @@ Qui il demone parte col risveglio acceso e un microfono che non c'e'; poi la
 configurazione cambia, come quando la scrive il pannello, e si guarda nel
 registro da quale microfono prova ad ascoltare. Il nome di un microfono che
 non c'e' finisce nel registro a ogni giro («non trovato, uso il
-predefinito»), e basta quello: non serve una scheda audio, e su una macchina
-che ce l'ha il giro dura quanto un ascolto a vuoto.
+predefinito»), e basta quello: non serve una scheda audio, e su Windows e
+Mac, dove il microfono e' quello vero, un giro dura un ascolto a vuoto.
+
+Il 22 dicembre le cuffie si sono scollegate per dieci secondi: cinque «nessun
+microfono disponibile» di fila, e il ciclo si e' spento per sempre. La terza
+parte lo rifa' su Linux, dove a ALSA si puo' dare un microfono che legge da
+un file: finche' il file non c'e' non si apre. Passano piu' di cinque
+tentativi, poi il file nasce, e il ciclo lo deve prendere da solo. Altrove
+questa parte non si puo' fare e lo si dice.
 
 Il motore di ascolto e' finto: due file vuoti, quanto basta perche' il ciclo
 parta. Nessuno lo esegue, a meno che nella stanza qualcuno parli; e allora
@@ -25,6 +33,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -87,6 +96,23 @@ ambiente = dict(os.environ)
 ambiente.update({"APPDATA": casa, "HOME": casa, "USERPROFILE": casa,
                  "XDG_CONFIG_HOME": casa, "XDG_RUNTIME_DIR": casa,
                  "NOVA_ASCOLTO": str(motore)})
+# Il microfono finto della terza parte: ALSA lo apre solo se il file da cui
+# legge esiste, e il file nasce quando il microfono deve «tornare». E' una
+# coda, riempita di silenzio a passo d'uomo: da un file vero ALSA leggerebbe
+# senza fermarsi mai, e il demone riempirebbe la memoria.
+finto = Path(casa) / "microfono.raw"
+if sys.platform.startswith("linux"):
+    schede = Path(casa) / "schede.conf"
+    schede.write_text(f"""pcm.!default {{
+    type file
+    slave.pcm null
+    file /dev/null
+    infile {finto}
+    format raw
+}}
+ctl.!default {{ type null }}
+""", encoding="utf-8")
+    ambiente["ALSA_CONFIG_PATH"] = f"/usr/share/alsa/alsa.conf:{schede}"
 
 registro = Path(casa) / "novad.log"
 uscita = open(registro, "wb")
@@ -101,6 +127,22 @@ def capacita(nome, **args):
 
 def quante(parola):
     return registro.read_text(encoding="utf-8", errors="replace").count(parola)
+
+
+def silenzio_nel_microfono():
+    """Zeri nella coda, un decimo di secondo per volta, finche' c'e' chi legge."""
+    while processo.poll() is None:
+        try:
+            with open(finto, "wb", buffering=0) as coda:
+                while processo.poll() is None:
+                    coda.write(bytes(40_000))
+                    time.sleep(0.1)
+        except OSError:                                           # chi leggeva ha chiuso
+            time.sleep(0.05)
+
+
+def righe():
+    return registro.read_text(encoding="utf-8", errors="replace").splitlines()
 
 
 def aspetta(condizione, secondi):
@@ -132,8 +174,6 @@ try:
               registro.read_text(errors="replace")[-600:])
 
     print("\n2. cambiato nel pannello, vale dal giro dopo")
-    # Senza scheda audio il ciclo si spegne da solo al quinto ascolto fallito,
-    # dopo una decina di secondi: il microfono si cambia subito.
     configura(SECONDO)
     # Con una scheda audio un giro e' un ascolto a vuoto: otto secondi, piu'
     # cinque di pausa se il microfono predefinito e' muto.
@@ -142,11 +182,33 @@ try:
               registro.read_text(errors="replace")[-600:])
     del_primo = quante(PRIMO)
     controlla("e da li' in poi solo quello",
-              aspetta(lambda: quante(SECONDO) >= 2, 45) and quante(PRIMO) == del_primo
-              or quante("risveglio spento") >= 1 and quante(PRIMO) == del_primo,
+              aspetta(lambda: quante(SECONDO) >= 2, 45) and quante(PRIMO) == del_primo,
               f"primo {quante(PRIMO)} (era {del_primo}), secondo {quante(SECONDO)}")
     controlla("il ciclo e' partito una volta sola", quante("risveglio acceso") == 1,
               str(quante("risveglio acceso")))
+    controlla("che quello scelto manchi e' un avviso solo, non uno a ogni giro",
+              sum(1 for r in righe() if SECONDO in r and "WARN" in r) == 1,
+              str([r[-160:] for r in righe() if SECONDO in r][:4]))
+
+    print("\n3. un microfono che manca si aspetta")
+    if not sys.platform.startswith("linux"):
+        print("  [ -- ] il microfono finto e' di ALSA: questa parte si fa su Linux")
+    else:
+        # Sette tentativi: col quinto, prima, il ciclo si spegneva.
+        controlla("dopo sette tentativi il risveglio e' ancora acceso",
+                  aspetta(lambda: quante(SECONDO) >= 7, 40)
+                  and capacita("voce.risveglio").get("acceso") is True
+                  and quante("risveglio spento") == 0, "\n".join(righe()[-6:]))
+        controlla("e che manca lo si dice una volta", quante("aspetto che torni") == 1,
+                  str(quante("aspetto che torni")))
+        os.mkfifo(finto)
+        threading.Thread(target=silenzio_nel_microfono, daemon=True).start()
+        # Il microfono finto consegna zero: e' «muto», cioe' c'e' e si apre.
+        controlla("tornato il microfono, il ciclo lo riprende da solo",
+                  aspetta(lambda: quante("il microfono non consegna niente") >= 1, 40)
+                  and capacita("voce.risveglio").get("acceso") is True, "\n".join(righe()[-6:]))
+        controlla("sempre lo stesso ciclo", quante("risveglio acceso") == 1,
+                  str(quante("risveglio acceso")))
     try:
         capacita("voce.risveglio", acceso=False)
     except Exception:                                             # noqa: BLE001

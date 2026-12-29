@@ -12554,3 +12554,30 @@ e' costata tre quarti di minuto.
 L'ora, il microfono e quel «non posso» li ho corretti stasera. Il resto
 sono numeri nel piano: e' lenta, sente male, risponde anche a chi non
 parla con lei.
+
+## 22 dicembre 2026 — «Hai fatto qualcosa di stranissimo»
+
+Gio si sentiva solo la propria voce nelle cuffie, e ha pensato che fossi
+stato io. Aveva ragione a pensarlo: il giorno prima avevo frugato nell'audio
+di Windows, anche se solo per leggere. Ho guardato l'uscita, poi i
+programmi, poi il microfono, e ho dato tre spiegazioni; quella buona l'ha
+trovata lui, staccando tutto dalla corrente. Le cuffie si erano bloccate.
+
+Staccandole pero' ha spento NOVA, e non lo sapeva nessuno dei due. Dieci
+secondi senza microfono, cinque tentativi, e lei ha smesso di ascoltare per
+sempre. L'ho visto nel registro mentre cercavo un'altra cosa.
+
+## 29 dicembre 2026 — Il cloud vuoto
+
+Gio ha detto di partire coi due difetti, e la cartella di lavoro non c'era
+piu'. Mezz'ora a ricostruire: le patch c'erano, le impronte tornavano. Poi i
+difetti: un microfono che manca adesso si aspetta, e NOVA ha un'uscita sua,
+cosi' la cassa la usa solo lei.
+
+Nel registro di Windows ho trovato uno spegnimento del 27, di notte, e ne ho
+tratto che le mie compilazioni non c'entravano. L'aveva spento Gio, dal
+pulsante.
+
+Gio vuole vederla fare cose fuori di qui: il suo portfolio, Kaggle, Netlify.
+Segnate. E vuole rivedere i Dot al lavoro: le loro
+ultime conversazioni sono del 7 novembre.

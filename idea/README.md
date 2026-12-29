@@ -1219,14 +1219,9 @@ Dal 21 dicembre una cassa Bluetooth col vivavoce fa da orecchio e da bocca
 di NOVA (D464, e la voce 17 del piano coi numeri). Cose che la renderebbero
 migliore, nessuna decisa.
 
-**L'uscita scelta, come il microfono.** *Cosa.* Oggi NOVA parla
-dall'uscita predefinita di Windows, e il microfono invece si sceglie.
-Un'uscita di NOVA nel pannello, accanto al microfono. *Perche'.* Chi usa
-la cassa per NOVA puo' volere la musica da un'altra parte, e viceversa.
-*Cosa costerebbe.* Una voce di configurazione, il pannello, e
-`nova_voce::audio::riproduci` e l'altoparlante della voce dal vivo che la
-leggono; va provato cosa fa il Bluetooth quando uscita e microfono sono
-della stessa cassa.
+**L'uscita scelta, come il microfono.** Fatta col D465. Resta da sentire
+cosa fa il Bluetooth quando l'uscita di NOVA e il suo microfono sono della
+stessa cassa e l'audio di Windows va altrove.
 
 **La guardia dell'eco anche sul PC.** *Cosa.* La guardia che decide se a
 NOVA si puo' parlare sopra (D460) oggi c'e' solo per i dispositivi del
@@ -1244,3 +1239,44 @@ la domanda piu' corta che c'e', e oggi apre un collegamento con un
 servizio fuori. *Cosa costerebbe.* Poco codice, ma e' un elenco di frasi
 riconosciute a mano: la strada che con le fermate si e' tenuta corta
 apposta.
+
+## Portfolio, Kaggle, Netlify: cose che NOVA dovrebbe saper usare
+
+Chieste da Gio il 22 dicembre («voglio vedere se e' capace di tenere
+aggiornato il mio portfolio, usare Kaggle, usare Netlify ecc.»; ha scritto
+«netfly», e credo che sia Netlify), da segnare per il momento. Niente di
+deciso, e niente ancora letto o provato: quello che segue e' da dove
+partirei.
+
+**Cosa le accomuna.** NOVA ha gia' i pezzi: il browser, i comandi, i file,
+l'harness, e i Dot per un lavoro lungo. Quello che manca e' un compito
+finito dall'inizio alla fine su un servizio di altri, con un accesso vero e
+qualcosa che poi si vede da fuori. E' anche la prova onesta di quanto valgono
+i Dot: il risultato si apre e si guarda.
+
+**Il portfolio.** *Cosa.* NOVA guarda i progetti di Gio (il primo e' lei
+stessa: commit, piano, diario), propone cosa aggiungere o correggere sul
+sito, e lo fa vedere come confronto; pubblica quando lui dice di si'.
+*Perche'.* E' un lavoro che torna, che nessuno ha voglia di fare, e che si
+giudica in un'occhiata. *Cosa costerebbe.* Sapere dove sta il sito e com'e'
+fatto; un'automazione a orario, che NOVA sa gia' fare, con un
+compito nuovo.
+
+**Netlify.** *Cosa.* Pubblicare un sito, prima come anteprima con un
+indirizzo suo, poi in linea. *Perche'.* E' l'ultimo passo del portfolio, e di
+ogni pagina che un Dot costruisce. *Cosa costerebbe.* Leggere la sua riga di
+comando e cosa puo' fare un gettone di accesso, e se si puo' restringere a un
+sito solo.
+
+**Kaggle.** *Cosa.* Cercare e scaricare un insieme di dati, farci
+un'analisi, provare una gara. *Perche'.* E' il mestiere del Dot dei
+dati, e una gara da' un voto che non ha deciso NOVA. *Cosa
+costerebbe.* Leggere la sua riga di comando, le regole di ogni gara (c'e' chi
+le macchine non le vuole) e quanto spazio e quanta scheda video servono: il
+PC di sviluppo sotto carico si spegne (voce 16 del piano).
+
+**Le regole, per tutte e tre.** Il gettone sta dove stanno le altre chiavi,
+non entra in un prompt ne' in un registro; pubblicare, consegnare a una gara
+o cancellare qualcosa fuori dal PC si chiede ogni volta, perche' lo vedono
+gli altri e non si annulla; niente spese senza Gio; e niente MCP, come per
+gli strumenti dell'11 dicembre.

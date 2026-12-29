@@ -707,7 +707,7 @@ controlla("e le frasi dette con la voce del PC escono da li' finche' la conversa
           and "if crate::risveglio::fase() != crate::risveglio::SVEGLIA {" in CAPS_VOCE
           and CAPS_VOCE.count("dal_dispositivo(bocca, campioni).await") == 2)
 controlla("se il tablet se ne va a meta', la frase esce dal PC",
-          re.search(r"Err\(perche\) => \{.*?nova_voce::riproduci\(&campioni, nova_voce::FREQUENZA\)",
+          re.search(r"Err\(perche\) => \{.*?nova_voce::riproduci\(uscita_scelta\(\)\.as_deref\(\), &campioni, nova_voce::FREQUENZA\)",
                     CAPS_VOCE, re.S) is not None)
 controlla("la prova dell'altoparlante la chiede il pannello: non e' una capacita'",
           '"portale/suona" => crate::portale::suona(' in SERVER_RS
@@ -852,8 +852,12 @@ NOVA_LIVE = (CRATES / "nova-live" / "src" / "lib.rs").read_text(encoding="utf-8"
 ciclo = RISVEGLIO_RS[RISVEGLIO_RS.index("async fn ciclo("):RISVEGLIO_RS.index("#[cfg(test)]")]
 controlla("un dispositivo che ha consegnato solo silenzio si riascolta subito, senza la pausa del microfono muto",
           "del_pc.then_some(std::time::Duration::from_secs(5))" in RISVEGLIO_RS
-          and re.search(r"let Some\(pausa\) = pausa_del_microfono_muto\(del_pc\) else \{[^}]*continue;\s*\};", ciclo)
-          is not None
+          # Cosa si fa dopo un ascolto andato male lo decide una funzione sola
+          # (D465): senza pausa si riascolta, e nel ciclo quel ramo non dorme.
+          and re.search(r"match pausa_del_microfono_muto\(del_pc\) \{\s*"
+                        r"Some\(pausa\) => Dopo::Aspetta\(Fermo::Muto, pausa\),\s*"
+                        r"None => Dopo::Riascolta,", RISVEGLIO_RS) is not None
+          and re.search(r"Dopo::Riascolta => \{\s*tracing::debug!\([^;]*\);\s*\}", ciclo) is not None
           and "tokio::time::sleep(pausa).await;" in ciclo
           and "from_secs(5)" not in ciclo)
 controlla("perche' NOVA non ha risposto resta nel registro: la prima riga dell'errore, accorciata",

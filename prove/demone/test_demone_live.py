@@ -58,6 +58,8 @@ def controlla(nome, condizione, dettaglio=""):
 
 
 CHIAVE = "CHIAVE-DI-PROVA-7f3a"
+# Un'uscita che non c'e' (D465): NOVA la cerca, e parla dalla predefinita.
+CASSA = "cassa-di-prova-che-non-c-e"
 
 # --- il server websocket finto ------------------------------------------------
 
@@ -178,7 +180,7 @@ def configura(chiave=CHIAVE, solo_locale=False, conversazione="gemini_live"):
     (cartella_nova / "config.json").write_text(json.dumps({
         "kb": {"enabled": False},
         "voice": {"conversazione": conversazione, "live_api_key": chiave,
-                  "live_voce": "Charon"},
+                  "live_voce": "Charon", "uscita": CASSA},
         "brains": {"routing": {"solo_locale": solo_locale}},
     }, ensure_ascii=False), encoding="utf-8")
     # Come lo scrive il pannello, con la copia buona accanto (D410): se no,
@@ -268,6 +270,13 @@ try:
               and r.get("secondi") == 0.5 and isinstance(r.get("primo_audio_ms"), int), str(r))
     controlla("e se l'altoparlante non c'e' lo dice, invece di fallire",
               r.get("suonato") is True or bool(r.get("perche_non_suonato")), str(r))
+    cercata = [x for x in registro.read_text(encoding="utf-8", errors="replace").splitlines()
+               if CASSA in x]
+    controlla("per suonare ha cercato l'uscita scelta nel pannello (D465)",
+              any("uscita" in x and "uso il predefinito" in x for x in cercata), str(cercata)[:300])
+    d = capacita("voce.dispositivi")
+    controlla("e i dispositivi dicono quale e' scelta", d.get("uscita_scelta") == CASSA
+              and d.get("scelto") is None, str(d)[:200])
 
     print("\n3. una voce che non c'e' diventa quella di serie")
     capacita("voce.live.prova", voce="Inesistente")

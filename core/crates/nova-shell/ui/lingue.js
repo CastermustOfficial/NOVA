@@ -48,6 +48,8 @@ export const LINGUE = {
     'conversazione chiusa': 'conversation closed',
     'il microfono non consegna niente': 'the microphone is delivering nothing',
     'microfono di nuovo attivo': 'microphone active again',
+    'non trovo il microfono: riprendo da sola quando torna':
+      'I cannot find the microphone: I will resume when it comes back',
     'voce locale: ': 'local voice: ',
 
     /* --- impostazioni: intestazione --- */
@@ -161,6 +163,12 @@ export const LINGUE = {
     "Prova · di' qualcosa": 'Test · say something',
     'Non ancora provato.': 'Not tested yet.',
     'Cambiato: provalo.': 'Changed: test it.',
+    'Da dove parla': 'Where it speaks from',
+    "Solo la voce di NOVA: il resto dell'audio va dove lo manda il sistema.":
+      "Only NOVA's voice: all other audio goes where the system sends it.",
+    'Predefinita di sistema': 'System default',
+    'Adesso non è collegata: finché non torna, NOVA parla dalla predefinita.':
+      'Not connected right now: until it is back, NOVA speaks from the default.',
     'In ascolto…': 'Listening…',
     'Italiana e nativa, senza tetto di caratteri': 'Native voice, no character cap',
     'im_nicola — maschile': 'im_nicola — male',

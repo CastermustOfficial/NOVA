@@ -15,7 +15,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 
 use crate::audio::ricampiona;
 
@@ -88,7 +88,7 @@ pub fn microfono(
 
 type Ingresso = (cpal::Stream, Arc<Mutex<Vec<f32>>>, u32, String);
 
-fn apri_ingresso(nome: Option<&str>) -> Result<Ingresso> {
+pub(crate) fn apri_ingresso(nome: Option<&str>) -> Result<Ingresso> {
     let ingresso = crate::audio::microfono_scelto(nome)?;
     let nome_usato = ingresso.name().unwrap_or_else(|_| "?".into());
     let configurazione = ingresso
@@ -177,8 +177,9 @@ impl Altoparlante {
     }
 }
 
-/// Apre l'altoparlante predefinito.
-pub fn altoparlante() -> Result<Altoparlante> {
+/// Apre l'altoparlante: quello scelto per pezzo di nome, o il predefinito.
+pub fn altoparlante(nome: Option<&str>) -> Result<Altoparlante> {
+    let nome = nome.map(str::to_string);
     let coda = Arc::new(Mutex::new(Coda::default()));
     let ferma = Arc::new(AtomicBool::new(false));
     let (pronto_tx, pronto_rx) = mpsc::channel::<Result<u32>>();
@@ -186,7 +187,7 @@ pub fn altoparlante() -> Result<Altoparlante> {
     let ferma_filo = Arc::clone(&ferma);
     std::thread::Builder::new()
         .name("nova-altoparlante".into())
-        .spawn(move || match apri_uscita(coda_filo) {
+        .spawn(move || match apri_uscita(nome.as_deref(), coda_filo) {
             Ok((flusso, frequenza)) => {
                 let _ = pronto_tx.send(Ok(frequenza));
                 while !ferma_filo.load(Ordering::SeqCst) {
@@ -209,10 +210,8 @@ pub fn altoparlante() -> Result<Altoparlante> {
     })
 }
 
-fn apri_uscita(coda: Arc<Mutex<Coda>>) -> Result<(cpal::Stream, u32)> {
-    let uscita = cpal::default_host()
-        .default_output_device()
-        .ok_or_else(|| anyhow!("nessun dispositivo di uscita audio"))?;
+fn apri_uscita(nome: Option<&str>, coda: Arc<Mutex<Coda>>) -> Result<(cpal::Stream, u32)> {
+    let uscita = crate::audio::uscita_scelta(nome)?;
     let configurazione = uscita
         .default_output_config()
         .context("configurazione dell'uscita audio")?;

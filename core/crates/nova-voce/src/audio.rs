@@ -49,15 +49,13 @@ fn a_canali(campioni: &[f32], canali: usize) -> Vec<f32> {
     fuori
 }
 
-/// Suona dei campioni mono e ritorna quando ha finito.
-pub fn riproduci(campioni: &[f32], frequenza: u32) -> Result<()> {
+/// Suona dei campioni mono e ritorna quando ha finito. `uscita` e' un pezzo
+/// del nome dell'uscita scelta (D465); senza, o se non c'e', la predefinita.
+pub fn riproduci(uscita: Option<&str>, campioni: &[f32], frequenza: u32) -> Result<()> {
     if campioni.is_empty() {
         return Ok(());
     }
-    let host = cpal::default_host();
-    let uscita = host
-        .default_output_device()
-        .ok_or_else(|| anyhow!("nessun dispositivo di uscita audio"))?;
+    let uscita = uscita_scelta(uscita)?;
     let configurazione = uscita
         .default_output_config()
         .context("configurazione dell'uscita audio")?;
@@ -236,6 +234,26 @@ impl std::fmt::Display for MicrofonoMuto {
 
 impl std::error::Error for MicrofonoMuto {}
 
+/// Il microfono non si apre: non ce n'e' nessuno, o quello che c'e' se n'e'
+/// appena andato (D465).
+///
+/// Come il muto, e' uno *stato* e non un guasto: una cassa Bluetooth si
+/// scollega quando si allontana, le cuffie si staccano, e poi tornano. Il 22
+/// dicembre, sul PC di sviluppo, dieci secondi senza cuffie sono bastati a
+/// spegnere il risveglio, e le cuffie tornate non l'hanno riacceso.
+#[derive(Debug, Clone)]
+pub struct MicrofonoAssente {
+    pub motivo: String,
+}
+
+impl std::fmt::Display for MicrofonoAssente {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "il microfono non si apre: {}", self.motivo)
+    }
+}
+
+impl std::error::Error for MicrofonoAssente {}
+
 /// Ascolta finche' non cala il silenzio, o finche' non scade il tempo.
 ///
 /// `silenzio_s` e' quanto silenzio serve per considerare finita la frase: e'
@@ -248,24 +266,78 @@ impl std::error::Error for MicrofonoMuto {}
 /// sente niente, e undici secondi di ascolto avevano picco zero.
 /// Il microfono scelto, per chi lo apre in continuo (`dal_vivo`).
 pub(crate) fn microfono_scelto(nome: Option<&str>) -> Result<cpal::Device> {
-    microfono(nome)
+    let host = cpal::default_host();
+    let elenco = host
+        .input_devices()
+        .map(|d| d.collect())
+        .unwrap_or_default();
+    scelto("microfono", nome, elenco)
+        .or_else(|| host.default_input_device())
+        .ok_or_else(|| anyhow!("nessun microfono disponibile"))
 }
 
-fn microfono(nome: Option<&str>) -> Result<cpal::Device> {
+/// L'uscita da usare (D465): quella scelta per nome, o la predefinita.
+///
+/// Senza poterla scegliere, una cassa usata per NOVA doveva essere l'uscita
+/// predefinita di Windows, cioe' prendersi anche la musica e i giochi; e
+/// quando si scollegava Windows passava da solo a un'altra: il 22 dicembre,
+/// scollegata la cassa, era il canale delle chat delle cuffie.
+pub(crate) fn uscita_scelta(nome: Option<&str>) -> Result<cpal::Device> {
     let host = cpal::default_host();
-    if let Some(cercato) = nome.map(str::trim).filter(|s| !s.is_empty()) {
-        let atteso = cercato.to_lowercase();
-        if let Ok(elenco) = host.input_devices() {
-            for d in elenco {
-                if d.name().map(|n| n.to_lowercase().contains(&atteso)).unwrap_or(false) {
-                    return Ok(d);
-                }
-            }
-        }
-        tracing::warn!(microfono = cercato, "non trovato, uso il predefinito");
+    let elenco = host
+        .output_devices()
+        .map(|d| d.collect())
+        .unwrap_or_default();
+    scelto("uscita", nome, elenco)
+        .or_else(|| host.default_output_device())
+        .ok_or_else(|| anyhow!("nessun dispositivo di uscita audio"))
+}
+
+/// Il dispositivo scelto fra quelli che ci sono; `None` se non se n'e'
+/// scelto nessuno, o se quello scelto adesso non c'e'.
+fn scelto(
+    cosa: &'static str,
+    nome: Option<&str>,
+    elenco: Vec<cpal::Device>,
+) -> Option<cpal::Device> {
+    let cercato = nome.map(str::trim).filter(|s| !s.is_empty())?;
+    let nomi: Vec<String> = elenco
+        .iter()
+        .map(|d| d.name().unwrap_or_default())
+        .collect();
+    let trovato = quale(&nomi, cercato);
+    // Il risveglio ripassa di qui a ogni ascolto: che manchi si dice una
+    // volta, e poi solo a «debug».
+    match (trovato, manca_da_adesso(cosa, cercato, trovato.is_none())) {
+        (None, true) => tracing::warn!(cosa, nome = cercato, "non trovato, uso il predefinito"),
+        (None, false) => tracing::debug!(cosa, nome = cercato, "non trovato, uso il predefinito"),
+        (Some(_), true) => tracing::info!(cosa, nome = cercato, "e' tornato"),
+        (Some(_), false) => {}
     }
-    host.default_input_device()
-        .ok_or_else(|| anyhow!("nessun microfono disponibile"))
+    elenco.into_iter().nth(trovato?)
+}
+
+/// Quale dei nomi e' quello cercato: prima chi si chiama proprio cosi', poi
+/// chi lo contiene. Le maiuscole non contano.
+fn quale(nomi: &[String], cercato: &str) -> Option<usize> {
+    let atteso = cercato.trim().to_lowercase();
+    nomi.iter()
+        .position(|n| n.trim().to_lowercase() == atteso)
+        .or_else(|| nomi.iter().position(|n| n.to_lowercase().contains(&atteso)))
+}
+
+/// Segna che un dispositivo scelto manca o c'e', e dice se e' una novita'
+/// rispetto all'ultima volta.
+fn manca_da_adesso(cosa: &'static str, nome: &str, manca: bool) -> bool {
+    static MANCANTI: Mutex<Vec<(&'static str, String)>> = Mutex::new(Vec::new());
+    let mut m = MANCANTI.lock().unwrap_or_else(|e| e.into_inner());
+    let c_era = m.iter().any(|(c, n)| *c == cosa && n == nome);
+    if manca && !c_era {
+        m.push((cosa, nome.to_string()));
+    } else if !manca && c_era {
+        m.retain(|(c, n)| !(*c == cosa && n == nome));
+    }
+    manca != c_era
 }
 
 pub fn ascolta(massimo_s: f32, silenzio_s: f32, frequenza: u32) -> Result<Ascolto> {
@@ -286,48 +358,12 @@ pub fn ascolta_da(nome: Option<&str>, massimo_s: f32, silenzio_s: f32, frequenza
 /// decide chi parla — che e' l'unico modo sensato.
 pub fn ascolta_con_attesa(nome: Option<&str>, attesa_inizio_s: f32, massimo_s: f32,
                           silenzio_s: f32, frequenza: u32) -> Result<Ascolto> {
-    use cpal::traits::StreamTrait;
-
-    let ingresso = microfono(nome)?;
-    let nome_usato = ingresso.name().unwrap_or_else(|_| "?".into());
-    let configurazione = ingresso
-        .default_input_config()
-        .context("configurazione del microfono")?;
-    let canali = configurazione.channels() as usize;
-    let frequenza_scheda = configurazione.sample_rate().0;
-
-    let raccolti: Arc<Mutex<Vec<f32>>> = Arc::new(Mutex::new(Vec::new()));
-    let raccolti_stream = Arc::clone(&raccolti);
-    let errore = |e| tracing::warn!(errore = %e, "flusso del microfono");
-
-    let flusso = match configurazione.sample_format() {
-        cpal::SampleFormat::F32 => ingresso.build_input_stream(
-            &configurazione.clone().into(),
-            move |dati: &[f32], _| {
-                let mut v = raccolti_stream.lock().unwrap();
-                // media dei canali: un microfono stereo non serve a capire
-                for pezzo in dati.chunks(canali.max(1)) {
-                    v.push(pezzo.iter().sum::<f32>() / pezzo.len() as f32);
-                }
-            },
-            errore,
-            None,
-        )?,
-        cpal::SampleFormat::I16 => ingresso.build_input_stream(
-            &configurazione.clone().into(),
-            move |dati: &[i16], _| {
-                let mut v = raccolti_stream.lock().unwrap();
-                for pezzo in dati.chunks(canali.max(1)) {
-                    let somma: f32 = pezzo.iter().map(|x| *x as f32 / 32768.0).sum();
-                    v.push(somma / pezzo.len() as f32);
-                }
-            },
-            errore,
-            None,
-        )?,
-        altro => return Err(anyhow!("formato del microfono non gestito: {altro:?}")),
-    };
-    flusso.play().context("avvio dell'ascolto")?;
+    // Aperto come lo apre la voce dal vivo: era la stessa cosa scritta due
+    // volte. Se non si apre, il microfono in questo momento non c'e' (D465).
+    let (flusso, raccolti, frequenza_scheda, nome_usato) = crate::dal_vivo::apri_ingresso(nome)
+        .map_err(|e| MicrofonoAssente {
+            motivo: format!("{e:#}"),
+        })?;
 
     let esito = ascolta_dai_raccolti(
         &raccolti, frequenza_scheda, &nome_usato, attesa_inizio_s, massimo_s, silenzio_s, frequenza,
@@ -494,6 +530,43 @@ pub fn in_wav(campioni: &[f32], frequenza: u32) -> Vec<u8> {
 #[cfg(test)]
 mod prove {
     use super::*;
+
+    #[test]
+    fn un_dispositivo_si_trova_per_nome_intero_e_poi_per_pezzo() {
+        let nomi: Vec<String> = [
+            "Cuffie (2- A50 Game)",
+            "Cuffie (A50)",
+            "Altoparlanti (SRS-XB100)",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(quale(&nomi, "srs-xb100"), Some(2));
+        assert_eq!(quale(&nomi, "Cuffie"), Some(0), "il primo che lo contiene");
+        assert_eq!(
+            quale(&nomi, " cuffie (a50) "),
+            Some(1),
+            "chi si chiama cosi' viene prima"
+        );
+        assert_eq!(quale(&nomi, "Echo Dot"), None);
+    }
+
+    /// D465: il risveglio cerca il microfono a ogni ascolto. Il 22 dicembre,
+    /// con la cassa spenta, il registro aveva la stessa riga ogni tredici
+    /// secondi.
+    #[test]
+    fn che_un_dispositivo_manchi_si_dice_una_volta_e_poi_che_e_tornato() {
+        let manca = |si| manca_da_adesso("prova", "cassa", si);
+        assert!(!manca(false), "c'e' da sempre: niente da dire");
+        assert!(manca(true));
+        assert!(!manca(true), "gia' detto");
+        assert!(
+            !manca_da_adesso("altra prova", "cassa", false),
+            "ognuno per se'"
+        );
+        assert!(manca(false), "e' tornato");
+        assert!(!manca(false));
+        assert!(manca(true), "se se ne va di nuovo si ridice");
+    }
 
     #[test]
     fn spento_e_solo_il_microfono_che_non_consegna_niente() {

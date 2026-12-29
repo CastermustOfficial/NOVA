@@ -262,6 +262,12 @@ titoli invece si traducono davvero, perche' li' non c'e' nessun modello in mezzo
         </div>
         <p class="nota" id="esitoMic" style="margin-top:8px">Non ancora provato.</p>
       </div>
+      <div class="riga" style="display:block">
+        <div class="info" style="margin-bottom:8px"><b>Da dove parla</b>
+          <span>Solo la voce di NOVA: il resto dell'audio va dove lo manda il sistema.</span></div>
+        <select id="selUscita"><option value="">Predefinita di sistema</option></select>
+        <p class="nota" id="esitoUscita" style="margin-top:8px"></p>
+      </div>
       <div id="dettaglioVoce"></div>
       <div class="riga" style="display:block" id="rigaVoceLocale">
         <div class="info" style="margin-bottom:8px"><b>Voce</b><span>Italiana e nativa, senza tetto di caratteri</span></div>
@@ -1718,10 +1724,11 @@ async function chiediAlDemone(capacita, args){
 async function disegnaMicrofoni(){
   const sel = $('selMicrofono');
   const scelto = prendi('voice.microfono', '');
-  let elenco = [];
+  let elenco = [], uscite = [];
   try {
     const d = await chiediAlDemone('voce.dispositivi');
     elenco = d.microfoni || [];
+    uscite = d.uscite || [];
   } catch(e){
     $('esitoMic').textContent = T('Il demone non risponde: ') + e;
   }
@@ -1732,6 +1739,25 @@ async function disegnaMicrofoni(){
   const trovato = elenco.find(n => scelto && n.toLowerCase().includes(scelto.toLowerCase()));
   sel.value = trovato || '';
   sel.onchange = () => { salva({ voice: { microfono: sel.value } }); $('esitoMic').textContent = T('Cambiato: provalo.'); };
+  disegnaUscite(uscite);
+}
+
+/* L'uscita di NOVA (D465). Una scelta che adesso non e' collegata - una
+ * cassa spenta - resta nell'elenco e resta scelta: se no il pannello direbbe
+ * «predefinita» di una scelta che c'e', e che torna quando torna la cassa. */
+function disegnaUscite(uscite){
+  const sel = $('selUscita');
+  const scelta = prendi('voice.uscita', '');
+  const trovata = uscite.find(n => scelta && n.toLowerCase().includes(scelta.toLowerCase()));
+  const voci = [['', T('Predefinita di sistema')], ...uscite.map(n => [n, n])];
+  if(scelta && !trovata) voci.push([scelta, scelta]);
+  sel.replaceChildren(...voci.map(([v, t]) => new Option(t, v)));
+  sel.value = trovata || scelta;
+  const assente = () => $('esitoUscita').textContent =
+    sel.value && !uscite.includes(sel.value)
+      ? T('Adesso non è collegata: finché non torna, NOVA parla dalla predefinita.') : '';
+  assente();
+  sel.onchange = () => { salva({ voice: { uscita: sel.value } }); assente(); };
 }
 
 async function provaMicrofono(){

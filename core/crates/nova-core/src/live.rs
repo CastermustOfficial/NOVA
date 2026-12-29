@@ -1100,7 +1100,9 @@ pub async fn conversa_davvero(
             ..
         } => lontana.clone(),
         _ => Arc::new(
-            tokio::task::spawn_blocking(nova_voce::dal_vivo::altoparlante)
+            tokio::task::spawn_blocking(|| {
+                nova_voce::dal_vivo::altoparlante(crate::caps_voce::uscita_scelta().as_deref())
+            })
                 .await
                 .map_err(|e| anyhow!("{e}"))??,
         ),
@@ -1276,7 +1278,8 @@ pub async fn prova_voce(s: &Scelte, voce: &str) -> Result<Value> {
     let secondi = voce_pcm.len() as f64 / nova_live::FREQUENZA_USCITA as f64;
     // Si suona tutta, e si aspetta che finisca: la prova e' sentirla.
     let suonato = tokio::task::spawn_blocking(move || -> Result<(), String> {
-        let a = nova_voce::dal_vivo::altoparlante().map_err(|e| e.to_string())?;
+        let a = nova_voce::dal_vivo::altoparlante(crate::caps_voce::uscita_scelta().as_deref())
+            .map_err(|e| e.to_string())?;
         Bocca::suona(&a, &voce_pcm);
         let fine = Instant::now() + Duration::from_secs_f64(secondi + 3.0);
         while a.in_coda_ms() > 0 && Instant::now() < fine {

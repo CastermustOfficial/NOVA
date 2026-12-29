@@ -517,15 +517,57 @@ fn pausa_del_microfono_muto(del_pc: bool) -> Option<std::time::Duration> {
     del_pc.then_some(std::time::Duration::from_secs(5))
 }
 
+/// Perche' un orecchio in questo momento non sente. Sono stati, non errori:
+/// si dicono una volta, si aspetta, e l'ascolto riprende da solo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fermo {
+    /// Il microfono c'e' e consegna zero.
+    Muto,
+    /// Il microfono non si apre: scollegato, o non ce n'e' nessuno (D465).
+    Assente,
+}
+
+/// Cosa si fa dopo un ascolto andato male.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Dopo {
+    Riascolta,
+    Aspetta(Fermo, std::time::Duration),
+    Riprova,
+    Spegni,
+}
+
+/// `errori_di_fila` conta anche questo. Cinque errori **veri** di fila (la
+/// trascrizione che non parte) spengono il microfono del PC. Un microfono che
+/// manca non e' fra quelli (D465): il 22 dicembre dieci secondi senza cuffie
+/// hanno spento l'ascolto, e le cuffie tornate non l'hanno riacceso; con una
+/// cassa Bluetooth succederebbe ogni volta che si allontana. Un orecchio
+/// lontano vive quanto il suo dispositivo: riprova sempre.
+fn dopo_un_errore(e: &anyhow::Error, del_pc: bool, errori_di_fila: u32) -> Dopo {
+    if e.downcast_ref::<nova_voce::MicrofonoMuto>().is_some() {
+        return match pausa_del_microfono_muto(del_pc) {
+            Some(pausa) => Dopo::Aspetta(Fermo::Muto, pausa),
+            None => Dopo::Riascolta,
+        };
+    }
+    if e.downcast_ref::<nova_voce::MicrofonoAssente>().is_some() {
+        return Dopo::Aspetta(Fermo::Assente, std::time::Duration::from_secs(2));
+    }
+    if errori_di_fila >= 5 && del_pc {
+        Dopo::Spegni
+    } else {
+        Dopo::Riprova
+    }
+}
+
 /// Il ciclo di un orecchio: ascolta una frase, la trascrive, e decide.
 async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBuf) {
     let s = stato();
     let chi = orecchio.chi().to_string();
     let del_pc = matches!(orecchio, Orecchio::DelPc(_));
     let mut errori_di_fila = 0u32;
-    // Il microfono muto e' uno stato, non un guasto: si dice una volta e
-    // si continua a guardare, piu' di rado.
-    let mut muto = false;
+    // Il microfono muto, o che manca, e' uno stato e non un guasto: si dice
+    // una volta e si continua a guardare, piu' di rado.
+    let mut fermo: Option<Fermo> = None;
     // Rete di sicurezza: in conversazione aperta, dopo un lungo
     // silenzio non si resta svegli all'infinito. Non e' un elenco di
     // parole di chiusura: e' solo 'se non parli piu', mi metto da
@@ -603,11 +645,8 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
             Ok(Ok(Some((testo, picco)))) => {
                 errori_di_fila = 0;
                 ultimo_attivo = std::time::Instant::now();
-                if muto {
-                    muto = false;
-                    if del_pc {
-                        bus.emit("voce.muto", json!({ "muto": false }));
-                    }
+                if fermo.take().is_some() && del_pc {
+                    bus.emit("voce.muto", json!({ "muto": false }));
                 }
                 if testo.trim().is_empty() {
                     continue;
@@ -720,54 +759,64 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
             }
             Ok(Ok(None)) => {
                 errori_di_fila = 0;
-                if muto {
-                    // Il braccetto e' stato abbassato: si riprende senza
-                    // che nessuno debba riavviare niente.
-                    muto = false;
+                if fermo.take().is_some() {
+                    // Il braccetto e' stato abbassato, o il microfono e'
+                    // tornato: si riprende senza che nessuno debba riavviare
+                    // niente.
                     tracing::info!("il microfono e' tornato a sentire");
                     if del_pc {
                         bus.emit("voce.muto", json!({ "muto": false }));
                     }
                 }
             }
-            Ok(Err(e)) => {
-                if let Some(m) = e.downcast_ref::<nova_voce::MicrofonoMuto>() {
-                    let Some(pausa) = pausa_del_microfono_muto(del_pc) else {
-                        // Un dispositivo che ha consegnato solo silenzio non
-                        // e' muto: si torna subito ad ascoltarlo (D461).
-                        tracing::debug!(errore = %m, "il dispositivo ha consegnato solo silenzio");
-                        continue;
-                    };
-                    // Non conta come errore: spegnere il risveglio qui
-                    // vorrebbe dire che chi abbassa il braccetto e chiama
-                    // NOVA non ottiene niente, e non puo' sapere perche'.
-                    if !muto {
-                        muto = true;
-                        tracing::warn!(errore = %m, "il microfono non consegna niente");
+            Ok(Err(e)) => match dopo_un_errore(&e, del_pc, errori_di_fila + 1) {
+                // Un dispositivo che ha consegnato solo silenzio non e'
+                // muto: si torna subito ad ascoltarlo (D461).
+                Dopo::Riascolta => {
+                    tracing::debug!(errore = %e, "il dispositivo ha consegnato solo silenzio");
+                }
+                // Non conta come errore: spegnere il risveglio qui vorrebbe
+                // dire che chi abbassa il braccetto, o ricollega le cuffie, e
+                // chiama NOVA non ottiene niente, e non puo' sapere perche'.
+                Dopo::Aspetta(perche, pausa) => {
+                    errori_di_fila = 0;
+                    if fermo != Some(perche) {
+                        fermo = Some(perche);
+                        match perche {
+                            Fermo::Muto => {
+                                tracing::warn!(errore = %e, "il microfono non consegna niente")
+                            }
+                            Fermo::Assente => {
+                                tracing::warn!(errore = %e, "il microfono non c'e': aspetto che torni")
+                            }
+                        }
                         // Il pannello parla del microfono del PC: un
                         // dispositivo che tace non e' quel guasto.
                         if del_pc {
+                            let microfono = e
+                                .downcast_ref::<nova_voce::MicrofonoMuto>()
+                                .map(|m| m.microfono.clone());
                             bus.emit(
                                 "voce.muto",
-                                json!({ "muto": true, "microfono": m.microfono,
-                                        "motivo": format!("{m}") }),
+                                json!({ "muto": true, "assente": perche == Fermo::Assente,
+                                        "microfono": microfono, "motivo": format!("{e}") }),
                             );
                         }
                     }
                     tokio::time::sleep(pausa).await;
-                    continue;
                 }
-                errori_di_fila += 1;
-                tracing::warn!(errore = %e, "ascolto fallito");
-                // Cinque errori di fila spengono il microfono del PC. Un
-                // orecchio lontano vive quanto il suo dispositivo: riprova.
-                if errori_di_fila >= 5 && del_pc {
+                Dopo::Riprova => {
+                    errori_di_fila += 1;
+                    tracing::warn!(errore = %e, "ascolto fallito");
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                }
+                Dopo::Spegni => {
+                    tracing::warn!(errore = %e, "ascolto fallito cinque volte di fila: lo spengo");
                     bus.emit("risveglio.spento", json!({ "motivo": format!("{e}") }));
                     s.acceso.store(false, Ordering::SeqCst);
                     break;
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-            }
+            },
             Err(e) => {
                 tracing::warn!(errore = %e, "compito di ascolto interrotto");
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
@@ -957,6 +1006,35 @@ mod prove {
         // D464: un orecchio lontano resta il suo dispositivo, qualunque
         // microfono sia scelto sul PC.
         assert_eq!(lontano.del_giro(Some("cassa".into())).chi(), "prova-chi");
+    }
+
+    /// D465: il 22 dicembre cinque «nessun microfono disponibile» di fila
+    /// hanno spento l'ascolto, e le cuffie tornate non l'hanno riacceso.
+    #[test]
+    fn un_microfono_che_manca_si_aspetta_e_non_spegne_il_risveglio() {
+        let assente = anyhow::Error::new(nova_voce::MicrofonoAssente {
+            motivo: "nessun microfono disponibile".into(),
+        });
+        for di_fila in [1, 5, 500] {
+            assert!(matches!(
+                dopo_un_errore(&assente, true, di_fila),
+                Dopo::Aspetta(Fermo::Assente, _)
+            ));
+        }
+        let muto = anyhow::Error::new(nova_voce::MicrofonoMuto {
+            microfono: "cuffie".into(),
+            picco: 0.0,
+        });
+        assert!(matches!(
+            dopo_un_errore(&muto, true, 5),
+            Dopo::Aspetta(Fermo::Muto, _)
+        ));
+        assert_eq!(dopo_un_errore(&muto, false, 5), Dopo::Riascolta);
+        // Un errore vero, come la trascrizione che non parte, conta ancora.
+        let vero = anyhow::anyhow!("whisper: non parte");
+        assert_eq!(dopo_un_errore(&vero, true, 4), Dopo::Riprova);
+        assert_eq!(dopo_un_errore(&vero, true, 5), Dopo::Spegni);
+        assert_eq!(dopo_un_errore(&vero, false, 5), Dopo::Riprova);
     }
 
     /// D464: il microfono del PC e' quello scelto adesso, non quello di

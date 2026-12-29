@@ -31,7 +31,7 @@ pub use espeak::Espeak;
 pub use fonemi::Fonemizzatore;
 pub use kokoro::{Kokoro, FREQUENZA, MAX_FONEMI};
 pub use audio::{ascolta, ascolta_con_attesa, ascolta_da, ascolta_dai_raccolti, dispositivi, in_wav, ricampiona,
-                riproduci, Ascolto, MicrofonoMuto};
+                riproduci, Ascolto, MicrofonoAssente, MicrofonoMuto};
 pub use ascolto::Trascrittore;
 pub use scribe::Scribe;
 pub use voce::Voce;

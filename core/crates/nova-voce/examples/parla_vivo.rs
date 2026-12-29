@@ -23,7 +23,7 @@ fn main() -> anyhow::Result<()> {
     println!("motore pronto in {} ms (voce: {})", t0.elapsed().as_millis(), v.voce);
 
     let t1 = Instant::now();
-    let durata = v.parla(&frase)?;
+    let durata = v.parla(&frase, None)?;
     println!("detto: {durata:.1}s di parlato, {} ms in tutto", t1.elapsed().as_millis());
     Ok(())
 }

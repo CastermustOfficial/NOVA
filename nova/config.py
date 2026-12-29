@@ -665,6 +665,10 @@ class VoiceConfig:
     # predefinito era un dispositivo virtuale, e un secondo endpoint delle
     # stesse cuffie consegnava zero mentre l'utente parlava.
     microfono: str = ""
+    # Da quale uscita parla NOVA, per pezzo di nome (D465). Vuoto = quella
+    # predefinita di sistema. Scelta una cassa, la usa solo NOVA: la musica e
+    # i giochi restano dove li manda il sistema. Se non c'e', la predefinita.
+    uscita: str = ""
     # La parola di risveglio, o una frase di piu' parole come «Brilla Nova»
     # (D447): col nome solo ci si sveglia anche per «No, va bene» e «Genova».
     wake_word: str = "nova"
