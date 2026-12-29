@@ -216,6 +216,22 @@ pub enum Orecchio {
 }
 
 impl Orecchio {
+    /// Lo stesso orecchio, per il giro che comincia (D464): quello del PC
+    /// ascolta dal microfono scelto **adesso**, non da quello che c'era
+    /// quando il ciclo e' partito. Un orecchio lontano e' il suo
+    /// dispositivo, e resta quello.
+    ///
+    /// Il 21 dicembre Gio ha scelto dal pannello il microfono di una cassa,
+    /// e il pannello glielo ha mostrato come scelto; NOVA ha continuato ad
+    /// ascoltare dalle cuffie di prima, mute, fino a che il ciclo non e'
+    /// stato spento e riacceso.
+    fn del_giro(&self, scelto: Option<String>) -> Orecchio {
+        match self {
+            Orecchio::DelPc(_) => Orecchio::DelPc(scelto),
+            lontano => lontano.clone(),
+        }
+    }
+
     /// Il suo nome fra i padroni della conversazione.
     pub fn chi(&self) -> &str {
         match self {
@@ -548,6 +564,9 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
             imposta_fase(&bus, IN_PAUSA);
             continue;
         }
+        // Il microfono si rilegge a ogni ascolto, come la parola (D464):
+        // scelto nel pannello, vale dal giro dopo, senza riavviare niente.
+        let orecchio = orecchio.del_giro(crate::caps_voce::microfono_scelto());
         let orecchio_ora = orecchio.clone();
         let cartella = cartella_ascolto.clone();
         // La parola si rilegge a ogni ascolto (D447): cambiata nel
@@ -935,5 +954,30 @@ mod prove {
         crate::bocche::chiudi(&di_un_altro);
         crate::orecchi::chiudi("prova-chi");
         assert!(!lontano.continua());
+        // D464: un orecchio lontano resta il suo dispositivo, qualunque
+        // microfono sia scelto sul PC.
+        assert_eq!(lontano.del_giro(Some("cassa".into())).chi(), "prova-chi");
+    }
+
+    /// D464: il microfono del PC e' quello scelto adesso, non quello di
+    /// quando il ciclo e' partito.
+    #[test]
+    fn a_ogni_giro_l_orecchio_del_pc_prende_il_microfono_scelto_adesso() {
+        let di = |o: &Orecchio| match o {
+            Orecchio::DelPc(nome) => nome.clone(),
+            Orecchio::Lontano(_) => panic!("non e' quello del PC"),
+        };
+        let partito = Orecchio::DelPc(Some("cuffie".into()));
+        assert_eq!(
+            di(&partito.del_giro(Some("cassa".into()))),
+            Some("cassa".into())
+        );
+        // Tolta la scelta si torna al microfono predefinito.
+        assert_eq!(di(&partito.del_giro(None)), None);
+        // E chi e' partito senza scelta la prende quando arriva.
+        assert_eq!(
+            di(&Orecchio::DelPc(None).del_giro(Some("cassa".into()))),
+            Some("cassa".into())
+        );
     }
 }

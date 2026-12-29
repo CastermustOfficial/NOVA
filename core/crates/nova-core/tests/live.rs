@@ -197,6 +197,16 @@ async fn copione(ascolto: TcpListener, visto: Arc<Mutex<Visto>>) {
     .await;
     let r = prossimo(&mut ws2, &visto).await;
     visto.lock().unwrap().risposte.push(r);
+    // D464: il modello chiede l'ora, e non a NOVA.
+    manda(
+        &mut ws2,
+        json!({ "toolCall": { "functionCalls": [
+        { "id": "c-ora", "name": "ora_del_pc", "args": {} }
+    ] } }),
+    )
+    .await;
+    let r = prossimo(&mut ws2, &visto).await;
+    visto.lock().unwrap().risposte.push(r);
     manda(
         &mut ws2,
         json!({ "toolCall": { "functionCalls": [
@@ -278,7 +288,7 @@ async fn una_conversazione_intera_contro_il_server_finto() {
         v.indirizzi
     );
 
-    // L'apertura porta la voce scelta, il modello, le tre funzioni, e la
+    // L'apertura porta la voce scelta, il modello, le quattro funzioni, e la
     // seconda la maniglia del server.
     let a = &v.aperture[0]["setup"];
     assert_eq!(
@@ -294,7 +304,12 @@ async fn una_conversazione_intera_contro_il_server_finto() {
         .collect();
     assert_eq!(
         funzioni,
-        ["chiedi_a_nova", "chiudi_conversazione", "ferma_tutto"]
+        [
+            "chiedi_a_nova",
+            "chiudi_conversazione",
+            "ferma_tutto",
+            "ora_del_pc"
+        ]
     );
     assert!(a["sessionResumption"].get("handle").is_none());
     assert_eq!(
@@ -339,7 +354,41 @@ async fn una_conversazione_intera_contro_il_server_finto() {
         (Some("c2"), Some(2))
     );
     assert_eq!(mani.fermate.load(Ordering::SeqCst), 1);
+    // D464: l'ora la dice il demone, subito, ed e' quella del PC: NOVA non
+    // viene nemmeno chiesta (di richieste ne ha avuta una sola, sopra).
     let r = &v.risposte[2]["toolResponse"]["functionResponses"][0];
+    assert_eq!(
+        (r["id"].as_str(), r["name"].as_str()),
+        (Some("c-ora"), Some("ora_del_pc"))
+    );
+    let t = nova_platform::orologio::adesso();
+    let del_pc = |istante: i64| {
+        let d = nova_calendario::da_istante(istante, nova_platform::fuso_secondi(istante));
+        (format!("{:02}:{:02}", d.ora, d.minuto), d.anno.to_string())
+    };
+    let detta = r["response"]["ora"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        detta == del_pc(t).0 || detta == del_pc(t - 60).0,
+        "detta {detta}, sul PC sono le {}",
+        del_pc(t).0
+    );
+    assert!(
+        r["response"]["data"]
+            .as_str()
+            .unwrap_or_default()
+            .ends_with(&del_pc(t).1),
+        "{r}"
+    );
+    assert!(
+        r["response"]["giorno"]
+            .as_str()
+            .is_some_and(|g| !g.is_empty()),
+        "{r}"
+    );
+    let r = &v.risposte[3]["toolResponse"]["functionResponses"][0];
     assert_eq!(
         (r["id"].as_str(), r["response"]["ok"].as_bool()),
         (Some("c3"), Some(true))

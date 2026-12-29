@@ -12524,3 +12524,33 @@ frattempo ha cambiato nome, e la pagina nuova dice cose che la vecchia non
 diceva, una versione per Windows per prima. E' in `idea/`, con quello che
 ho potuto leggere e quello che non so: cosa intende prenderne, lo dira'
 lui.
+
+## 21 dicembre 2026 — Una cassa in mezzo alla stanza
+
+Gio ha attaccato al PC una cassa col vivavoce: «provala un po'». Vuole che
+sia l'hotspot di NOVA, parlarle da dove si trova.
+
+La prima cosa che ho trovato non era nella cassa. Lui aveva scelto il suo
+microfono dal pannello, il pannello diceva di si', e NOVA ascoltava ancora
+dalle cuffie, col braccetto alzato. Otto ore di silenzio nel registro. Ho
+spento e riacceso l'ascolto, e la cassa ha cominciato a sentire.
+
+Poi le prove che potevo fare da solo: farla parlare e ascoltare quanto di
+se' le torna nel microfono. Poco, quasi niente di comprensibile: il
+vivavoce fa il suo mestiere. Ma io non sento, e le cuffie che potevano
+farmi da orecchio erano mute. Per sapere se si capiva ho dovuto chiederlo
+a Gio, con la voce di NOVA: «conta fino a tre e poi di': Nova, che ore
+sono».
+
+L'ha detto. NOVA si e' svegliata e gli ha risposto le 19:29. Erano le
+20:29.
+
+Dopo ha parlato con lei per un quarto d'ora, di treni per Bari e di una
+SIM per l'antifurto dell'auto, e mi ha incollato tutto. Si legge una cosa
+che funziona, e in mezzo «No, ma non mentire»: lei gli aveva detto di non
+poter navigare, e un minuto dopo ha aperto Chrome. Ogni risposta vera gli
+e' costata tre quarti di minuto.
+
+L'ora, il microfono e quel «non posso» li ho corretti stasera. Il resto
+sono numeri nel piano: e' lenta, sente male, risponde anche a chi non
+parla con lei.

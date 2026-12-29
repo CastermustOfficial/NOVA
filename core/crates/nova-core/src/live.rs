@@ -604,6 +604,15 @@ async fn conversa_dentro(
                                                 valore: json!({ "fermate": quante }),
                                             });
                                         }
+                                        nova_live::ORA => {
+                                            // L'ora la sa il PC, subito: non
+                                            // passa da NOVA (D464).
+                                            let t = nova_platform::orologio::adesso();
+                                            let _ = risultati_tx.send(Risultato {
+                                                chiamata: c,
+                                                valore: ora_del_pc(t, nova_platform::fuso_secondi(t)),
+                                            });
+                                        }
                                         nova_live::CHIUDI => {
                                             let come = nova_live::chiusura(&c.argomenti);
                                             // Chi l'ha chiesto, e in che
@@ -1288,9 +1297,65 @@ pub async fn prova_voce(s: &Scelte, voce: &str) -> Result<Value> {
     }))
 }
 
+/// L'ora e la data del PC, come si dicono: e' la risposta alla funzione
+/// `ora_del_pc` del modello vocale (D464). `istante` in secondi dal 1970,
+/// `fuso` quanti secondi il PC sta avanti a Greenwich in quell'istante.
+fn ora_del_pc(istante: i64, fuso: i64) -> Value {
+    const GIORNI: [&str; 7] = [
+        "luned\u{ec}",
+        "marted\u{ec}",
+        "mercoled\u{ec}",
+        "gioved\u{ec}",
+        "venerd\u{ec}",
+        "sabato",
+        "domenica",
+    ];
+    const MESI: [&str; 12] = [
+        "gennaio",
+        "febbraio",
+        "marzo",
+        "aprile",
+        "maggio",
+        "giugno",
+        "luglio",
+        "agosto",
+        "settembre",
+        "ottobre",
+        "novembre",
+        "dicembre",
+    ];
+    let d = nova_calendario::da_istante(istante, fuso);
+    json!({
+        "ora": format!("{:02}:{:02}", d.ora, d.minuto),
+        "giorno": GIORNI[d.giorno_settimana() as usize % 7],
+        "data": format!("{} {} {}", d.giorno, MESI[(d.mese as usize + 11) % 12], d.anno),
+    })
+}
+
 #[cfg(test)]
 mod prove {
     use super::*;
+
+    /// D464: il 21 dicembre 2026 alle 19:29 di Greenwich sul PC di sviluppo
+    /// erano le 20:29, e la voce ha detto «le 19:29».
+    #[test]
+    fn l_ora_del_pc_e_quella_del_suo_fuso_non_quella_di_greenwich() {
+        let alle_19_29 =
+            nova_calendario::giorni_dal_1970(2026, 12, 21) * 86_400 + 19 * 3600 + 29 * 60;
+        let v = ora_del_pc(alle_19_29, 3600);
+        assert_eq!(v["ora"], "20:29");
+        assert_eq!(v["giorno"], "luned\u{ec}");
+        assert_eq!(v["data"], "21 dicembre 2026");
+        // A cavallo della mezzanotte cambiano anche il giorno e la data.
+        let v = ora_del_pc(alle_19_29 + 4 * 3600, 3600);
+        assert_eq!(
+            (v["ora"].as_str(), v["giorno"].as_str()),
+            (Some("00:29"), Some("marted\u{ec}"))
+        );
+        assert_eq!(v["data"], "22 dicembre 2026");
+        // Senza fuso e' l'ora di Greenwich: quella che si sentiva.
+        assert_eq!(ora_del_pc(alle_19_29, 0)["ora"], "19:29");
+    }
 
     fn ambiente_vuoto(_: &str) -> Option<String> {
         None

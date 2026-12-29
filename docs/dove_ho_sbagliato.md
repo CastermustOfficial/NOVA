@@ -3725,3 +3725,48 @@ finche' Gio non dice come.
 La regola: un guasto della macchina che si ripete e' un fatto del
 progetto. Si scrive la prima volta, col giorno, l'ora e cosa girava, e si
 conta: alla diciassettesima e' tardi per chiedersi da quando.
+
+## Il pannello diceva «cassa», NOVA ascoltava dalle cuffie
+
+Il 21 dicembre Gio ha collegato una cassa col vivavoce e ne ha scelto il
+microfono dal pannello. Il pannello lo mostrava come scelto. NOVA ha
+continuato ad ascoltare dalle cuffie di prima, mute: il ciclo del risveglio
+il microfono lo leggeva una volta, quando partiva. Col D447 avevo fatto
+rileggere a ogni ascolto la parola di risveglio, per lo stesso motivo, e il
+microfono, che stava nella riga accanto, l'avevo lasciato com'era. E la
+capacita' che dice «da quale microfono ascolto» rispondeva leggendo la
+configurazione, non chiedendolo al ciclo: diceva quello che avrebbe dovuto
+essere vero.
+
+Me ne sono accorto provando la cassa: il registro, dalla mattina, aveva una
+riga sola, «il microfono delle cuffie non consegna niente», e in otto ore
+nessun parlato.
+
+Corretto col D464: il microfono si rilegge a ogni giro.
+
+La regola: quando una scelta del pannello deve valere subito, si cercano
+tutte le cose lette una volta sola all'avvio, non solo quella che ha fatto
+nascere la domanda. E una risposta sullo stato la da' chi lo stato ce l'ha:
+letta da un'altra parte e' una speranza.
+
+## Alla voce non avevo mai chiesto l'ora
+
+Lo stesso giorno, alle 20:29, Gio ha chiesto a NOVA che ore fossero, e NOVA
+ha detto le 19:29. La voce dal vivo e' un modello che parla da solo e passa
+a NOVA quello che riguarda il PC; l'ora non gliel'avevo data, e non avevo
+mai provato a chiedergliela. Ho creduto che «quello che non sa lo chiede a
+NOVA» bastasse: ma un'ora il modello crede di saperla, e la dice.
+
+Poi ha detto a Gio di non avere strumenti per navigare, cinque no di fila,
+e Chrome l'ha aperto appena lui gliel'ha ordinato. Anche questo credeva di
+saperlo.
+
+Se n'e' accorto Gio, tutte e due le volte, parlando.
+
+Corretto col D464: l'ora la dice una funzione che legge l'orologio del PC,
+e le istruzioni dicono al modello che cosa NOVA puo' fare non lo sa.
+
+La regola: a un modello che risponde da solo si scrive anche quello che
+non sa di non sapere. E le prime domande da fargli, prima di consegnarlo,
+sono quelle che farebbe chiunque: che ore sono, che giorno e', cosa sai
+fare.

@@ -93,6 +93,11 @@ def ambiente_di(casa: Path) -> dict:
     for chiave in ("APPDATA", "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR"):
         a[chiave] = str(casa)
     a["GIT_CONFIG_NOSYSTEM"] = "1"
+    # Chi lancia la prova puo' avere `GIT_CONFIG_GLOBAL`: git allora legge
+    # quel file al posto del `.gitconfig` della casa finta, e il profilo
+    # prende il nome di chi lancia. Visto il 21 dicembre in un contenitore
+    # che la imposta: «Identita' git: Claude» al posto di Anna Prova.
+    a.pop("GIT_CONFIG_GLOBAL", None)
     return a
 
 

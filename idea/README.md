@@ -1212,3 +1212,35 @@ aspetta venti secondi a ogni comando, per sempre.
 **Cosa costerebbe.** Poco: dire quali comandi completano la configurazione
 e quali no. Riguarda solo il Python da riga di comando, che il guscio non
 chiama piu': per questo e' un'idea e non una voce del piano.
+
+## La cassa come hotspot: quello che non c'e' ancora
+
+Dal 21 dicembre una cassa Bluetooth col vivavoce fa da orecchio e da bocca
+di NOVA (D464, e la voce 17 del piano coi numeri). Cose che la renderebbero
+migliore, nessuna decisa.
+
+**L'uscita scelta, come il microfono.** *Cosa.* Oggi NOVA parla
+dall'uscita predefinita di Windows, e il microfono invece si sceglie.
+Un'uscita di NOVA nel pannello, accanto al microfono. *Perche'.* Chi usa
+la cassa per NOVA puo' volere la musica da un'altra parte, e viceversa.
+*Cosa costerebbe.* Una voce di configurazione, il pannello, e
+`nova_voce::audio::riproduci` e l'altoparlante della voce dal vivo che la
+leggono; va provato cosa fa il Bluetooth quando uscita e microfono sono
+della stessa cassa.
+
+**La guardia dell'eco anche sul PC.** *Cosa.* La guardia che decide se a
+NOVA si puo' parlare sopra (D460) oggi c'e' solo per i dispositivi del
+portale; sul PC la conversazione dal vivo parte «interrompibile» e basta,
+perche' si pensava alle cuffie. *Perche'.* Con una cassa il microfono
+sente NOVA: poco (0,035-0,043 di picco contro 0,056 della voce di Gio), ma
+abbastanza da sembrare parlato. *Cosa costerebbe.* La guardia c'e' gia':
+va messa davanti al microfono del PC quando l'uscita non e' una cuffia, e
+tarata con una conversazione vera; come si sa che non e' una cuffia e' la
+parte da pensare.
+
+**L'ora anche a risveglio.** *Cosa.* «Nova, che ore sono» potrebbe avere
+risposta dal demone senza aprire una conversazione dal vivo. *Perche'.* E'
+la domanda piu' corta che c'e', e oggi apre un collegamento con un
+servizio fuori. *Cosa costerebbe.* Poco codice, ma e' un elenco di frasi
+riconosciute a mano: la strada che con le fermate si e' tenuta corta
+apposta.

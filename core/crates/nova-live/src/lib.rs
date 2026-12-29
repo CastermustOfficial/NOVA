@@ -128,7 +128,10 @@ pub fn istruzioni(lingua: &str) -> String {
          l'errore com'e', in parole semplici. Non dire che stai sistemando, verificando o \
          riprovando qualcosa: tu non puoi farlo, e quello che non e' scritto nell'errore non lo \
          sai. Non richiedere a NOVA la stessa cosa da solo: riprova solo se te lo chiede \
-         l'utente.",
+         l'utente. Per l'ora, il giorno e la data chiama {ORA}: il tuo orologio non e' quello \
+         dell'utente. Non dire all'utente che una cosa sul PC o in rete non si puo' fare, e \
+         non dire quali strumenti hai o non hai: non lo sai. Passa la richiesta a NOVA anche \
+         quando ti sembra che non si possa: se non si puo', lo dice lei.",
         nome_lingua(lingua),
     )
 }
@@ -154,6 +157,13 @@ pub const CHIEDI_A_NOVA: &str = "chiedi_a_nova";
 pub const CHIUDI: &str = "chiudi_conversazione";
 /// La funzione che ferma quello che NOVA sta facendo.
 pub const FERMA: &str = "ferma_tutto";
+/// La funzione che dice l'ora e la data del PC (D464).
+///
+/// Il modello vocale un orologio ce l'ha, ma e' il suo: il 21 dicembre, alle
+/// 20:29 del PC di sviluppo, a «che ore sono» ha risposto «le 19:29», l'ora
+/// di Greenwich, senza chiedere niente a nessuno. Passare da NOVA per l'ora
+/// vorrebbe dire aspettare un turno intero; questa risponde subito.
+pub const ORA: &str = "ora_del_pc";
 
 /// Le funzioni di NOVA, come le vede il modello vocale.
 ///
@@ -194,6 +204,12 @@ pub fn funzioni() -> Value {
         {
             "name": FERMA,
             "description": "Ferma subito quello che NOVA sta facendo sul PC.",
+            "parameters": { "type": "OBJECT", "properties": {} }
+        },
+        {
+            "name": ORA,
+            "description": "L'ora, il giorno e la data di adesso sul PC dell'utente. Chiamala \
+                ogni volta che servono: il tuo orologio non e' quello dell'utente.",
             "parameters": { "type": "OBJECT", "properties": {} }
         }
     ])
@@ -622,7 +638,7 @@ mod prove {
             .iter()
             .map(|f| f["name"].as_str().unwrap())
             .collect();
-        assert_eq!(nomi, [CHIEDI_A_NOVA, CHIUDI, FERMA]);
+        assert_eq!(nomi, [CHIEDI_A_NOVA, CHIUDI, FERMA, ORA]);
         assert_eq!(
             x["tools"][0]["functionDeclarations"][0]["behavior"],
             "NON_BLOCKING"
@@ -869,9 +885,49 @@ mod prove {
     fn le_istruzioni_nominano_le_funzioni_e_la_lingua() {
         let t = istruzioni("en");
         assert!(t.contains("Rispondi in inglese"));
-        for f in [CHIEDI_A_NOVA, CHIUDI, FERMA] {
+        for f in [CHIEDI_A_NOVA, CHIUDI, FERMA, ORA] {
             assert!(t.contains(f), "{f}");
         }
         assert_eq!(nome_lingua("xx"), "italiano");
+    }
+
+    /// D464: il 21 dicembre il modello ha detto l'ora di Greenwich, e a una
+    /// richiesta di aprire una pagina ha risposto che non aveva strumenti per
+    /// navigare. Tutte e due le cose le aveva decise da solo.
+    #[test]
+    fn le_istruzioni_mandano_all_orologio_del_pc_e_non_inventano_limiti() {
+        for lingua in ["it", "en"] {
+            let t = istruzioni(lingua);
+            assert!(t.contains("Per l'ora, il giorno e la data chiama ora_del_pc"));
+            assert!(t.contains("il tuo orologio non e' quello dell'utente"));
+            assert!(
+                t.contains("Non dire all'utente che una cosa sul PC o in rete non si puo' fare")
+            );
+            assert!(t.contains("non dire quali strumenti hai o non hai"));
+            assert!(t.contains("se non si puo', lo dice lei"));
+        }
+    }
+
+    #[test]
+    fn fra_le_funzioni_c_e_l_orologio_del_pc_e_non_vuole_argomenti() {
+        let f = funzioni();
+        let nomi: Vec<&str> = f
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|x| x["name"].as_str())
+            .collect();
+        assert_eq!(nomi, [CHIEDI_A_NOVA, CHIUDI, FERMA, ORA]);
+        let ora = f
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["name"] == ORA)
+            .unwrap();
+        assert_eq!(ora["parameters"]["properties"], json!({}));
+        assert!(
+            ora.get("behavior").is_none(),
+            "risponde subito: non serve che non blocchi"
+        );
     }
 }

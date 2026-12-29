@@ -173,7 +173,7 @@ fn avvia_scarico() {
 }
 
 /// Il microfono scelto nella configurazione, se ce n'e' uno.
-fn microfono_scelto() -> Option<String> {
+pub(crate) fn microfono_scelto() -> Option<String> {
     configurazione_utente()?
         .get("voice")?
         .get("microfono")?

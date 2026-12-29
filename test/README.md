@@ -172,7 +172,7 @@ Cosa serve: un banco Rust costruito con `cargo`: la prova stampa la riga per cos
 | `test_semina_rust.py` | La prima mappatura del PC scrive in Rust gli stessi nodi del Python. |
 | `test_strumenti_rust.py` | Gli strumenti dichiarati allo stesso modo, in Rust. |
 
-## `prove/demone/`: 58 prove
+## `prove/demone/`: 59 prove
 
 Cosa serve: il binario `novad` costruito. Su Windows la cartella dei binari di
 prova va fra le esclusioni di Defender (`Add-MpPreference -ExclusionPath`, da
@@ -234,6 +234,7 @@ uscite con «WinError 225».
 | `test_demone_ricerca.py` | La ricerca del demone, col browser senza finestra, con un browser vero. |
 | `test_demone_ricercatore.py` | Il ricercatore (D383), con due cervelli finti e un Claude Code finto: il piano lo fa il cervello grande, ogni passo il cervello del piano; il revisore fa rifare un gradino piu' su il passo scarso, e anche quello di un cervello che non risponde; il rapporto in `rapporti/` con le fonti controllate (vista, non vista, da verificare se ha letto Claude); ogni scelta del cervello in `decisioni.jsonl`; il vault del Dot che non tocca quello di Nova; un piano che non si legge tutto al cervello grande. Dal D416, in un compito di un progetto, le pagine lette salvate nella cartella del compito e il rapporto li', con le fonti salvate contate a parte. Dal D419 un passo chiede al legale, riprende con la risposta, e la domanda resta nel diario del progetto. Dal D429 la risposta dell'utente a un passo arriva anche al passo dopo. Dal D430 un revisore che ha finito la quota fa aspettare il compito, che si rifa' e rivede il passo, e nessuna revisione passa per illeggibile. Dal D435, dopo due salite dallo stesso cervello, i passi dopo partono gia' dal grande, e il diario e le scelte lo dicono. Dal D436 un compito interrotto a meta' (il demone si spegne durante il passo 2 e si riaccende) riparte dal passo 2, senza rifare il piano ne' il passo 1, e alla fine la ripresa su disco non c'e' piu'. |
 | `test_demone_riparazione.py` | NOVA si ripara in Rust: banco, prove, binari nuovi, e ritorno (D349). |
+| `test_demone_risveglio_microfono.py` | Il microfono scelto nel pannello vale dal giro dopo, senza riavviare (D464). Il demone parte col risveglio acceso, un motore di ascolto finto (due file vuoti, `NOVA_ASCOLTO`) e un microfono che non c'e'; poi la configurazione cambia come quando la scrive il pannello, e nel registro si guarda da quale microfono il ciclo prova ad ascoltare: il nome di un microfono che non c'e' ci finisce a ogni giro. 6 controlli. Non serve una scheda audio; dove c'e', un giro dura quanto un ascolto a vuoto. |
 | `test_demone_schermo.py` | Lo schermo in un'immagine, dal demone. |
 | `test_demone_semina.py` | La prima mappatura del PC, fatta dal demone quando si accende (D365). |
 | `test_demone_sistema.py` | Gli appunti, il volume, le notifiche, l'ora e com'e' fatto il PC, dal demone. |

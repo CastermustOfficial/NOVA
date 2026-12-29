@@ -107,9 +107,11 @@ impl Trascrittore {
             .arg("--no-prints")
             .arg("-t").arg(self.thread.to_string())
             .current_dir(cartella)
-            .output()
-            .context("esecuzione di whisper-cli")?;
+            .output();
+        // Il file e' la voce di chi ha parlato: si toglie prima di guardare
+        // com'e' andata, anche se whisper non e' nemmeno partito (D464).
         let _ = std::fs::remove_file(&temporaneo);
+        let uscita = uscita.context("esecuzione di whisper-cli")?;
 
         if !uscita.status.success() {
             let e = String::from_utf8_lossy(&uscita.stderr);
@@ -144,4 +146,45 @@ pub fn ripulisci(grezzo: &str) -> String {
         return String::new();
     }
     testo
+}
+
+#[cfg(test)]
+mod prove {
+    use super::*;
+
+    /// Le registrazioni di questo processo rimaste fra i file temporanei.
+    fn registrazioni() -> usize {
+        let inizio = format!("nova-ascolto-{}", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .map(|d| {
+                d.filter_map(|f| f.ok())
+                    .filter(|f| {
+                        let n = f.file_name().to_string_lossy().to_string();
+                        n.starts_with(&inizio) && n.ends_with(".wav")
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// D464: il file con la voce si toglieva solo dopo che whisper era
+    /// partito. Se non partiva, la registrazione restava sul disco.
+    #[test]
+    fn se_whisper_non_parte_la_registrazione_non_resta_sul_disco() {
+        let cartella =
+            std::env::temp_dir().join(format!("nova-prova-senza-whisper-{}", std::process::id()));
+        std::fs::create_dir_all(&cartella).unwrap();
+        let t = Trascrittore {
+            eseguibile: cartella.join("whisper-che-non-c-e"),
+            modello: cartella.join("ggml-small.bin"),
+            lingua: "it".into(),
+            thread: 1,
+            glossario: Vec::new(),
+        };
+        let prima = registrazioni();
+        let esito = t.trascrivi(&[0.1; 1600], 16_000);
+        assert!(esito.is_err(), "senza whisper non si trascrive");
+        assert_eq!(registrazioni(), prima, "la registrazione e' rimasta");
+        let _ = std::fs::remove_dir_all(&cartella);
+    }
 }
