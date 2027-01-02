@@ -74,6 +74,7 @@ Quando una voce si chiude la si sposta qui, con la data e il commit.
 - 09/10/2026: i Dot si accendono solo dove conviene: un interruttore nel pannello, di serie deciso da NOVA (D389, `eb0479a`).
 - 09/10/2026: i Dot parlano fra loro: ogni Dot puo' avere un capo, il capo aspetta e riprende, la posta si legge al compito dopo, i gruppi li fa Nova (D388, `48e72ab`).
 - 08/10/2026: Nova chiama i Dot: affida senza chiedere, fa nascere un Dot solo su richiesta, e la consegna arriva in chat e a voce (D387, `7e9b8f0`).
+- 01/01/2027: che il microfono e' muto si dice una volta, e solo di uno mai sentito, invece che a ogni pausa di chi parla (D467; il commit si scrive nel prossimo).
 - 30/12/2026: un Dot fermo da settimane riparte: se Claude Code ha cancellato la sua conversazione se ne apre una nuova con quello che ci si era detti, la data nelle istruzioni e' quella di oggi, e chi della squadra e' stato licenziato si sostituisce (D466; il commit si scrive nel prossimo).
 - 29/12/2026: un microfono scollegato si aspetta e l'ascolto riprende da solo quando torna, invece di spegnersi al quinto tentativo; e NOVA ha un'uscita sua nel pannello, cosi' una cassa la usa solo lei (D465, `200b6f5`).
 - 21/12/2026: la cassa col vivavoce: il microfono scelto nel pannello vale dal giro dopo senza riavviare, l'ora la dice l'orologio del PC e non quello del modello vocale, la voce non dice piu' da sola cosa non si puo' fare, e una registrazione non resta sul disco se whisper non parte (D464, `ba0ea84`).

@@ -12606,3 +12606,15 @@ scrive. Il paper ha un revisore che deve cercare di smentirlo.
 
 Poi il progetto si e' fermato di nuovo: due aiutanti erano stati licenziati a
 novembre, e nessuno l'aveva detto alla squadra. Li ho richiamati.
+
+## 1 gennaio 2027 — «Questa cosa da' molto fastidio»
+
+Dodici righe incollate nella chat: muto, attivo, muto, attivo. Un avviso
+pensato per aiutare, quattrocento volte in tre giorni. Ho detto a Gio che
+aveva il braccetto alzato, e ho corretto per quello. Poi ho letto i picchi
+mentre giocava: lo si sentiva benissimo. Le sue cuffie tacciono del tutto
+quando tace lui, e io a ogni respiro gli dicevo che era rotto il microfono.
+
+E i Dot, che Gio credeva al lavoro dal giorno prima, erano fermi dalla
+mattina: il PC si era riacceso, e a ogni riaccensione il progetto aspetta che
+qualcuno dica di ripartire.

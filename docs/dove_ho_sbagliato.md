@@ -3841,3 +3841,23 @@ Corretto col D466.
 La regola: di tutto quello che si salva per dopo si prova anche quando
 «dopo» e' lontano. Un file invecchiato a mano costa due righe. E di una cosa
 che tiene qualcun altro si scrive cosa si fa quando lui l'ha buttata.
+
+## «Hai il braccetto alzato»
+
+A ogni pausa di chi parla, NOVA diceva a Gio che il microfono non consegnava
+niente, e a ogni frase che era tornato. Quattrocento volte in tre giorni. Per
+tre giorni, davanti a un microfono a zero, gli ho risposto io: probabilmente
+hai il braccetto alzato. L'ho scritto anche nella correzione, con due soglie
+e le sue prove verdi.
+
+Era pronta da installare quando ho guardato i picchi mentre lui parlava in
+una partita: 0,035, 0,019, 0,050, e fra una frase e l'altra zero. Le cuffie
+azzerano il fruscio quando chi le porta tace. Il braccetto non c'entrava, e
+la correzione avrebbe solo diradato gli avvisi.
+
+Corretto col D467, rifatto prima del commit.
+
+La regola: prima di correggere si guarda il segnale di quando le cose vanno
+bene, non solo di quando vanno male: la spiegazione sbagliata reggeva finche'
+non ho guardato l'altra meta'. E di un «probabilmente» detto tre volte si
+cerca la prova, o si smette di dirlo.

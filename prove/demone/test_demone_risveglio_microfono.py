@@ -204,8 +204,9 @@ try:
         os.mkfifo(finto)
         threading.Thread(target=silenzio_nel_microfono, daemon=True).start()
         # Il microfono finto consegna zero: e' «muto», cioe' c'e' e si apre.
+        # Muto si dice alla seconda finestra (D467), una ventina di secondi.
         controlla("tornato il microfono, il ciclo lo riprende da solo",
-                  aspetta(lambda: quante("il microfono non consegna niente") >= 1, 40)
+                  aspetta(lambda: quante("il microfono non consegna niente") >= 1, 70)
                   and capacita("voce.risveglio").get("acceso") is True, "\n".join(righe()[-6:]))
         controlla("sempre lo stesso ciclo", quante("risveglio acceso") == 1,
                   str(quante("risveglio acceso")))

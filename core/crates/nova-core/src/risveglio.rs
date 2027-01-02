@@ -527,6 +527,73 @@ enum Fermo {
     Assente,
 }
 
+/// Da che picco una voce e' una voce, per dire che il microfono funziona:
+/// duecento volte il fruscio di uno spento. Sotto si ascolta lo stesso, e si
+/// risponde a chi chiama: non se ne fa un annuncio.
+const SI_SENTE_DAVVERO: f32 = 0.01;
+
+/// Quante finestre mute, prima di dirlo.
+const MUTE_PRIMA_DI_DIRLO: u32 = 2;
+
+/// Quando dire all'utente che il microfono non si sente, e che e' tornato
+/// (D467).
+///
+/// «Muto» si dice di un microfono da cui non si e' **mai** sentita una voce,
+/// e una volta sola: serve a chi ha scelto quello sbagliato, o non sa che e'
+/// spento. Fino al D466 si diceva a ogni finestra a zero. Ma ci sono cuffie
+/// che quando taci azzerano il fruscio, e per loro zero e' il silenzio: il
+/// primo gennaio, sul PC di sviluppo, a chi parlava in una partita NOVA
+/// diceva «non consegna niente» a ogni pausa e «di nuovo attivo» a ogni
+/// frase, piu' di quattrocento volte in tre giorni.
+#[derive(Default)]
+struct Avvisi {
+    /// L'ultimo avviso dato, finche' non si dice che e' passato.
+    detto: Option<Fermo>,
+    mute: u32,
+    /// Da questo microfono si e' sentita una voce: funziona.
+    funziona: bool,
+    /// Che e' muto si e' gia' detto.
+    gia_detto_muto: bool,
+}
+
+impl Avvisi {
+    /// Se ne e' scelto un altro: cosa si sapeva di quello di prima non vale.
+    /// L'avviso dato resta, finche' non si sente qualcosa.
+    fn un_altro_microfono(&mut self) {
+        self.mute = 0;
+        self.funziona = false;
+        self.gia_detto_muto = false;
+    }
+
+    /// Una finestra senza niente: `true` se e' il momento di dirlo.
+    fn non_sente(&mut self, perche: Fermo) -> bool {
+        if perche == Fermo::Muto {
+            self.mute += 1;
+            if self.funziona || self.gia_detto_muto || self.mute < MUTE_PRIMA_DI_DIRLO {
+                return false;
+            }
+            self.gia_detto_muto = true;
+        } else if self.detto == Some(perche) {
+            return false;
+        }
+        self.detto = Some(perche);
+        true
+    }
+
+    /// Una finestra arrivata: col picco di chi ha parlato, o `None` se era
+    /// silenzio. `true` se e' il momento di dire che il microfono e' tornato.
+    fn sente(&mut self, voce: Option<f32>) -> bool {
+        let voce_vera = voce.is_some_and(|picco| picco >= SI_SENTE_DAVVERO);
+        self.funziona |= voce_vera;
+        // Il silenzio non dice niente di un microfono muto; di uno che
+        // mancava dice che si apre, e basta quello.
+        if voce_vera || self.detto == Some(Fermo::Assente) {
+            return self.detto.take().is_some();
+        }
+        false
+    }
+}
+
 /// Cosa si fa dopo un ascolto andato male.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Dopo {
@@ -567,7 +634,8 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
     let mut errori_di_fila = 0u32;
     // Il microfono muto, o che manca, e' uno stato e non un guasto: si dice
     // una volta e si continua a guardare, piu' di rado.
-    let mut fermo: Option<Fermo> = None;
+    let mut avvisi = Avvisi::default();
+    let mut scelto_prima = crate::caps_voce::microfono_scelto();
     // Rete di sicurezza: in conversazione aperta, dopo un lungo
     // silenzio non si resta svegli all'infinito. Non e' un elenco di
     // parole di chiusura: e' solo 'se non parli piu', mi metto da
@@ -608,7 +676,13 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
         }
         // Il microfono si rilegge a ogni ascolto, come la parola (D464):
         // scelto nel pannello, vale dal giro dopo, senza riavviare niente.
-        let orecchio = orecchio.del_giro(crate::caps_voce::microfono_scelto());
+        let scelto = crate::caps_voce::microfono_scelto();
+        if scelto != scelto_prima {
+            // Un altro microfono: se funziona e' tutto da vedere (D467).
+            avvisi.un_altro_microfono();
+            scelto_prima = scelto.clone();
+        }
+        let orecchio = orecchio.del_giro(scelto);
         let orecchio_ora = orecchio.clone();
         let cartella = cartella_ascolto.clone();
         // La parola si rilegge a ogni ascolto (D447): cambiata nel
@@ -645,8 +719,11 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
             Ok(Ok(Some((testo, picco)))) => {
                 errori_di_fila = 0;
                 ultimo_attivo = std::time::Instant::now();
-                if fermo.take().is_some() && del_pc {
-                    bus.emit("voce.muto", json!({ "muto": false }));
+                if avvisi.sente(Some(picco)) {
+                    tracing::info!("il microfono e' tornato a sentire");
+                    if del_pc {
+                        bus.emit("voce.muto", json!({ "muto": false }));
+                    }
                 }
                 if testo.trim().is_empty() {
                     continue;
@@ -759,10 +836,9 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
             }
             Ok(Ok(None)) => {
                 errori_di_fila = 0;
-                if fermo.take().is_some() {
-                    // Il braccetto e' stato abbassato, o il microfono e'
-                    // tornato: si riprende senza che nessuno debba riavviare
-                    // niente.
+                if avvisi.sente(None) {
+                    // Il microfono che mancava e' tornato: si riprende senza
+                    // che nessuno debba riavviare niente.
                     tracing::info!("il microfono e' tornato a sentire");
                     if del_pc {
                         bus.emit("voce.muto", json!({ "muto": false }));
@@ -780,8 +856,7 @@ async fn ciclo(bus: Bus, orecchio: Orecchio, cartella_ascolto: std::path::PathBu
                 // chiama NOVA non ottiene niente, e non puo' sapere perche'.
                 Dopo::Aspetta(perche, pausa) => {
                     errori_di_fila = 0;
-                    if fermo != Some(perche) {
-                        fermo = Some(perche);
+                    if avvisi.non_sente(perche) {
                         match perche {
                             Fermo::Muto => {
                                 tracing::warn!(errore = %e, "il microfono non consegna niente")
@@ -1035,6 +1110,52 @@ mod prove {
         assert_eq!(dopo_un_errore(&vero, true, 4), Dopo::Riprova);
         assert_eq!(dopo_un_errore(&vero, true, 5), Dopo::Spegni);
         assert_eq!(dopo_un_errore(&vero, false, 5), Dopo::Riprova);
+    }
+
+    /// D467: le cuffie che azzerano il fruscio quando taci. I picchi sono
+    /// quelli del primo gennaio, durante una partita.
+    #[test]
+    fn a_chi_parla_e_tace_non_si_dice_mai_che_il_microfono_e_muto() {
+        let mut a = Avvisi::default();
+        assert!(!a.sente(Some(0.035)), "funziona da subito: niente da dire");
+        for _ in 0..200 {
+            assert!(!a.non_sente(Fermo::Muto));
+            assert!(!a.non_sente(Fermo::Muto));
+            assert!(!a.sente(None));
+            assert!(!a.sente(Some(0.0195)));
+        }
+    }
+
+    #[test]
+    fn un_microfono_mai_sentito_si_dice_muto_una_volta_sola() {
+        let mut a = Avvisi::default();
+        let mut detti = 0;
+        for _ in 0..200 {
+            detti += u32::from(a.non_sente(Fermo::Muto)); // 0,00001
+            detti += u32::from(a.sente(None)); // 0,00006: «silenzio»
+            detti += u32::from(a.sente(Some(0.004))); // un colpo di fruscio
+        }
+        assert_eq!(detti, 1);
+        // Chi lo accende e parla si sente, e lo si dice: una volta.
+        assert!(a.sente(Some(0.05)));
+        assert!(!a.sente(Some(0.05)));
+        // Da li' in poi funziona: i suoi silenzi non fanno piu' notizia.
+        assert!(!(0..10).any(|_| a.non_sente(Fermo::Muto)));
+        // Quelli di un altro, scelto nel pannello, si'.
+        a.un_altro_microfono();
+        assert_eq!((0..10).filter(|_| a.non_sente(Fermo::Muto)).count(), 1);
+    }
+
+    #[test]
+    fn un_microfono_che_manca_si_dice_ogni_volta_e_torna_quando_si_apre() {
+        let mut a = Avvisi::default();
+        a.sente(Some(0.05));
+        for _ in 0..2 {
+            assert!(a.non_sente(Fermo::Assente));
+            assert!(!a.non_sente(Fermo::Assente));
+            assert!(a.sente(None), "si apre di nuovo, anche in silenzio");
+            assert!(!a.sente(None));
+        }
     }
 
     /// D464: il microfono del PC e' quello scelto adesso, non quello di
