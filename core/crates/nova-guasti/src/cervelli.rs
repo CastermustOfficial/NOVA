@@ -75,6 +75,15 @@ pub fn flag_file_ignoto(messaggio: &str) -> bool {
         && (m.contains("unknown") || m.contains("sconosciut") || m.contains("unrecognized"))
 }
 
+/// La conversazione che si voleva riprendere Claude Code non ce l'ha piu'
+/// (D466): le sue le cancella, di serie, dopo trenta giorni. Lo dice subito e si ferma li',
+/// prima di aver fatto qualcosa.
+pub fn conversazione_sparita(messaggio: &str) -> bool {
+    messaggio
+        .to_lowercase()
+        .contains("no conversation found with session id")
+}
+
 /// La riga di comando era troppo lunga per il sistema.
 pub fn e_riga_troppo_lunga(errore: &str) -> bool {
     let m = errore.to_lowercase();
@@ -300,6 +309,18 @@ mod prove {
         ));
         assert!(e_limite_uso("5-hour limit reached ∙ resets 3pm"));
         assert!(!e_limite_uso("tutto bene"));
+    }
+
+    #[test]
+    fn una_conversazione_sparita_si_riconosce() {
+        // Com'e' arrivato il 30 dicembre sul PC di sviluppo.
+        assert!(conversazione_sparita(
+            "Claude Code non ha prodotto output. No conversation found with session ID: 70257626"
+        ));
+        assert!(!conversazione_sparita(
+            "Claude Code non ha prodotto output. "
+        ));
+        assert!(!conversazione_sparita("You've hit your session limit"));
     }
 
     #[test]

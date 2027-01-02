@@ -623,6 +623,15 @@ async fn la_scheda(server: &Arc<Server>, misura: bool) {
 /// Un passo del progetto attivo. `true` se ha fatto qualcosa: allora se ne
 /// fa subito un altro.
 async fn passo(server: &Arc<Server>, p: &Progetto) -> bool {
+    // Un progetto fermo da un mese ha una squadra di allora (D466): chi nel
+    // frattempo e' stato licenziato non riceve compiti, si cerca un altro.
+    let mut p = p.clone();
+    p.dimentica_chi_non_c_e(|dot| {
+        d::Cartella::di(&crate::dot::base(), dot)
+            .and_then(|c| c.dot())
+            .is_ok()
+    });
+    let p = &p;
     match p.dove {
         DoveSta::Prepara => prepara(server, p).await,
         DoveSta::InCorso => lavora(server, p).await,

@@ -79,13 +79,18 @@ casa = tempfile.mkdtemp(prefix="nova-claude-")
 # tetto dei turni.
 TRACCIA = Path(casa) / "claude_ricevuto.jsonl"
 SCRIPT = Path(casa) / "claude_finto.py"
+# Quando questo file c'e', Claude finto ha cancellato le conversazioni vecchie.
+SPARITE = Path(casa) / "conversazioni_sparite"
 SCRIPT.write_text(
-    "import json, sys\n"
+    "import json, os, sys\n"
     "domanda = sys.stdin.buffer.read().decode('utf-8')\n"
     "argv = sys.argv[1:]\n"
     "with open(r'" + str(TRACCIA) + "', 'a', encoding='utf-8') as f:\n"
     "    f.write(json.dumps({'argv': argv, 'domanda': domanda}, ensure_ascii=False) + '\\n')\n"
     "ripresa = argv[argv.index('--resume') + 1] if '--resume' in argv else ''\n"
+    "if ripresa and os.path.exists(r'" + str(SPARITE) + "'):\n"
+    "    sys.stderr.write('No conversation found with session ID: ' + ripresa + '\\n')\n"
+    "    sys.exit(1)\n"
     "if 'QUOTA' in domanda:\n"
     "    print(json.dumps({'type': 'result', 'is_error': True, 'result': 'Claude AI usage limit reached'}))\n"
     "elif 'TETTO' in domanda:\n"
@@ -343,6 +348,31 @@ try:
               "esaurito la quota" in quota, quota[:200])
     controlla("il tetto dei turni dice qual e' e come si alza",
               "brains.claude_max_turns = 48" in tetto, tetto[:300])
+
+    print("\n7. una conversazione che Claude Code ha cancellato si riapre (D466)")
+    with CoreClient(endpoint, timeout=120) as c:
+        c.request("agente/turno", {"testo": "il gatto si chiama Briciola", "sessione": "vecchia"})
+        SPARITE.write_text("", encoding="utf-8")
+        prima = len(ricevuti())
+        risposta = turno(c, testo="come si chiama il gatto?", sessione="vecchia")
+        SPARITE.unlink()
+        due = ricevuti()[prima:]
+        turno(c, testo="grazie", sessione="vecchia")
+    controlla("prima prova a riprenderla", len(due) >= 1 and "--resume" in due[0]["argv"],
+              str(due)[:300])
+    controlla("poi ne apre una nuova, col prompt di sistema, una volta sola",
+              len(due) == 2 and "--resume" not in due[1]["argv"]
+              and "--append-system-prompt-file" in due[1]["argv"], str(due)[:400])
+    controlla("e il turno riesce", "Ho risposto io" in risposta, risposta[:200])
+    controlla("nella nuova c'e' quello che ci si era detti, e la domanda in fondo",
+              len(due) == 2 and "Briciola" in due[1]["domanda"]
+              and due[1]["domanda"].rstrip().endswith("come si chiama il gatto?"),
+              str(due[-1:])[:500])
+    controlla("e senza le istruzioni di sistema, che viaggiano nel file",
+              len(due) == 2 and "Sei NOVA" not in due[1]["domanda"], str(due[-1:])[:300])
+    controlla("il turno dopo riprende quella nuova",
+              dopo(ricevuti()[-1]["argv"], "--resume") == "sessione-finta-1",
+              str(ricevuti()[-1]["argv"])[:300])
 
 finally:
     processo.terminate()

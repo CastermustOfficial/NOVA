@@ -1712,6 +1712,10 @@ pub fn con_piu_tempo(cfg: &Value) -> Value {
 pub(crate) fn conversazione_di(c: &d::Cartella, dot: &d::Dot, cfg: &Value) -> Sessione {
     c.conversazione()
         .and_then(|v| Sessione::ripresa(v.messaggi, &v.claude, v.deleghe))
+        .map(|mut s| {
+            s.rinfresca_la_data(&crate::agente::adesso_nel_prompt());
+            s
+        })
         .unwrap_or_else(|| {
             Sessione::nuova(&d::prompt(dot, &crate::agente::sistema(cfg)), Vec::new())
         })

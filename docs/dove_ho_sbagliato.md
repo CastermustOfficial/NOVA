@@ -3820,3 +3820,24 @@ Corretto lo stesso giorno: piano e diario, prima del commit.
 La regola: quando un fatto puo' avere una spiegazione banale che sa solo chi
 era li', prima si chiede e poi si conclude. E un caso che conferma quello che
 pensavo si controlla piu' degli altri, non meno.
+
+## Provati sempre svegli
+
+I Dot li ho provati per due mesi facendoli lavorare: compiti, revisioni,
+riavvii, quote finite. Mai lasciandoli riposare. Il 30 dicembre, dopo sette
+settimane, il progetto e' ripartito e si e' fermato in undici minuti, su una
+conversazione che Claude Code nel frattempo aveva cancellato. E nelle
+istruzioni c'era la data del giorno in cui erano nati.
+
+Il giorno dopo, terza sorpresa: la squadra del progetto nominava aiutanti che
+AR aveva licenziato a novembre.
+
+Avevo creduto che «riprendere» volesse dire riprendere dopo un riavvio, che
+avevo provato. Il tempo che passa non l'avevo contato fra le cose che
+succedono.
+
+Corretto col D466.
+
+La regola: di tutto quello che si salva per dopo si prova anche quando
+«dopo» e' lontano. Un file invecchiato a mano costa due righe. E di una cosa
+che tiene qualcun altro si scrive cosa si fa quando lui l'ha buttata.

@@ -773,6 +773,27 @@ try:
     trattieni.pop(("nono", "dati")).set()
     controlla("e il progetto finisce", aspetta("nono", {"finito", "fermo"}) == "finito", str(tipi("nono")))
 
+    print("\n11b. un aiuto licenziato mentre il progetto dormiva si sostituisce (D466)")
+    # Il 31 dicembre S0ex1, fermo da sette settimane, e' ripartito con la
+    # squadra di novembre, e si e' fermato: «non c'e' nessun Dot che si
+    # chiama dati-aiuto-1».
+    piani["dormiente"] = piani["nono"].replace("nono", "dormiente")
+    trattieni[("dormiente", "dati")] = threading.Event()
+    per_ar.append('{"scelta": "assumi", "nome": "dati-nuovo", "ruolo": "Aiuta i dati.", '
+                  '"mestiere": "generico", "cervello": "piccolo", "perche": "quello di prima non c\'e\' piu\'"}')
+    capacita("dot.progetto", nome="dormiente", richiesta="Due lavori insieme.")
+    aspetta("dormiente", {"aspetta_il_via", "fermo"})
+    with open(radice("dormiente") / "progetto.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"tipo": "squadra", "quando": "2026-10-17T19:00:24",
+                            "ruolo": "dati (aiuto 1)", "dot": "dati-licenziato"}) + "\n")
+    capacita("dot.via", nome="dormiente", tetto=10)
+    controlla("il secondo lavoro lo fa un aiuto nuovo, trovato da AR",
+              aspetta_che(lambda: any(g == "dot:dati-nuovo" and "il lavoro secondo" in q
+                                      for g, _, q in arrivate)), str(tipi("dormiente"))[-400:])
+    trattieni.pop(("dormiente", "dati")).set()
+    controlla("e il progetto finisce, invece di fermarsi",
+              aspetta("dormiente", {"finito", "fermo"}) == "finito", str(tipi("dormiente"))[-400:])
+
     print("\n12. i compiti sulla scheda video vanno uno alla volta (D424)")
     # Il 15 ottobre 1.33 e 1.34 di S0ex1, due misure, sono andati insieme.
     piani["decimo"] = ("# Piano: decimo\nObiettivo: due misure\n"

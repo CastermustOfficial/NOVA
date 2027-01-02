@@ -756,7 +756,7 @@ impl<'a> MondoVero<'a> {
             return Err(perche);
         }
         let righe = self.righe();
-        let domanda = claude::ultimo_utente(&righe);
+        let mut domanda = claude::ultimo_utente(&righe);
         if domanda.trim().is_empty() {
             self.sessione
                 .messaggi
@@ -766,7 +766,7 @@ impl<'a> MondoVero<'a> {
                 chiamate: Vec::new(),
             });
         }
-        let apertura = self.sessione.claude.is_empty();
+        let mut apertura = self.sessione.claude.is_empty();
         let sistema = claude::prompt_di_sistema(
             &righe,
             &utente(),
@@ -777,7 +777,7 @@ impl<'a> MondoVero<'a> {
         // Il prompt di sistema non viaggia sulla riga di comando: su Windows
         // la riga finisce a 8191 caratteri e il prompt da solo ne pesa piu'
         // di ottomila. Se il file non si scrive, si torna al prompt in linea.
-        let file_prompt = if apertura {
+        let mut file_prompt = if apertura {
             scrivi_prompt(&sistema, &c.file_prompt).unwrap_or_default()
         } else {
             String::new()
@@ -795,6 +795,26 @@ impl<'a> MondoVero<'a> {
             sportello: c.sportello.clone(),
         };
         let mut esito = lancia_claude(&imp, &sistema, &file_prompt, &domanda, c).await;
+        // La conversazione da riprendere non c'e' piu' (D466): Claude Code
+        // cancella le sue, di serie, dopo trenta giorni. Se ne apre una nuova, e quello che ci
+        // si era detti glielo si ripassa, come a una CLI che non ricorda. Si
+        // puo' riprovare perche' si e' fermato prima di fare qualcosa. Il 30
+        // dicembre un Dot fermo da sette settimane ha fermato il suo progetto.
+        if matches!(&esito, Err(e) if !apertura && nova_guasti::cervelli::conversazione_sparita(e))
+        {
+            tracing::info!("la conversazione di Claude Code non c'e' piu': ne apro una nuova");
+            self.sessione.claude.clear();
+            imp.session_id.clear();
+            apertura = true;
+            file_prompt = scrivi_prompt(&sistema, &c.file_prompt).unwrap_or_default();
+            self.taglia();
+            let mut scambi = self.righe();
+            scambi.retain(|m| m.ruolo != "system");
+            if scambi.len() > 1 {
+                domanda = nova_cervelli::cli::prompt_completo(&scambi, "");
+            }
+            esito = lancia_claude(&imp, &sistema, &file_prompt, &domanda, c).await;
+        }
         // Solo per il caso previsto: un Claude Code che non conosce
         // l'opzione col file. Qualunque altro errore risale intatto —
         // ripetere un turno che ha gia' agito sul computer sarebbe peggio

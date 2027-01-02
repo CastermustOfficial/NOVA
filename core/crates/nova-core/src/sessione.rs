@@ -74,7 +74,8 @@ impl Sessione {
 
     /// Una conversazione salvata, ripresa com'era: il messaggio numero zero
     /// resta quello di allora, anche se intanto il prompt e' cambiato, perche'
-    /// e' quello su cui la conversazione e' stata fatta. Se il primo
+    /// e' quello su cui la conversazione e' stata fatta (la data invece si
+    /// aggiorna: [`Self::rinfresca_la_data`]). Se il primo
     /// messaggio non e' di sistema, la conversazione non si riprende.
     pub fn ripresa(messaggi: Vec<Value>, claude: &str, deleghe: u32) -> Option<Sessione> {
         let primo = messaggi.first()?;
@@ -92,6 +93,36 @@ impl Sessione {
             tieni_accesa: false,
             accesa: None,
         })
+    }
+
+    /// Rimette la data di oggi nel prompt, se intanto il giorno e' cambiato
+    /// (D466). `adesso` e' come la scrive il prompt: «Monday 21/12/2026
+    /// 20:29».
+    ///
+    /// La data entra nel prompt quando la conversazione nasce. Il 30 dicembre
+    /// un Dot ha ripreso a lavorare con scritto «Saturday 07/11/2026»: per
+    /// lui era ancora quel giorno. L'ora da sola non basta a cambiarlo: il
+    /// prompt e' l'inizio di quello che il modello di casa ha gia' letto, e
+    /// toccarlo a ogni domanda glielo farebbe rileggere tutto ogni volta.
+    pub fn rinfresca_la_data(&mut self, adesso: &str) {
+        const PRIMA: &str = "Data e ora corrente: ";
+        let giorno = |t: &str| t.split_whitespace().nth(1).map(str::to_string);
+        let Some(da) = self.sistema.find(PRIMA).map(|i| i + PRIMA.len()) else {
+            return; // un prompt scritto dall'utente, che la data non la dice
+        };
+        let Some(quanti) = self.sistema[da..].find('.') else {
+            return;
+        };
+        let scritta = &self.sistema[da..da + quanti];
+        if giorno(scritta).is_none() || giorno(scritta) == giorno(adesso) {
+            return;
+        }
+        self.sistema.replace_range(da..da + quanti, adesso);
+        if let Some(primo) = self.messaggi.first_mut() {
+            if primo.get("role").and_then(Value::as_str) == Some("system") {
+                primo["content"] = json!(self.sistema);
+            }
+        }
     }
 
     /// Il prompt di sistema, per chi deve contarne i token.
@@ -149,6 +180,33 @@ mod prove {
         (0..quanti)
             .map(|i| Gradino::nuovo(&format!("g{i}"), Specie::Api, "http://x", "m", vec![], true, crate::mondo::Come::Niente))
             .collect()
+    }
+
+    /// D466: un Dot fermo da settimane non lavora nel giorno in cui era nata
+    /// la sua conversazione.
+    #[test]
+    fn la_data_nel_prompt_si_aggiorna_quando_cambia_il_giorno() {
+        let prompt = |quando: &str| {
+            format!(
+                "Sei NOVA.\nData e ora corrente: {quando}. Cartella utente: /casa/x.y.\n\nAltro."
+            )
+        };
+        let mut s = Sessione::nuova(&prompt("Saturday 07/11/2026 13:12"), Vec::new());
+        s.chiede("ciao");
+        s.rinfresca_la_data("Saturday 07/11/2026 23:50");
+        assert_eq!(
+            s.sistema(),
+            prompt("Saturday 07/11/2026 13:12"),
+            "stesso giorno: non si tocca"
+        );
+        s.rinfresca_la_data("Wednesday 30/12/2026 15:01");
+        assert_eq!(s.sistema(), prompt("Wednesday 30/12/2026 15:01"));
+        assert_eq!(s.messaggi[0]["content"], json!(s.sistema()));
+        assert_eq!(s.quanti(), 2, "la conversazione resta");
+        // Un prompt senza la riga della data resta com'e'.
+        let mut suo = Sessione::nuova("Sei un pirata.", Vec::new());
+        suo.rinfresca_la_data("Wednesday 30/12/2026 15:01");
+        assert_eq!(suo.sistema(), "Sei un pirata.");
     }
 
     #[test]

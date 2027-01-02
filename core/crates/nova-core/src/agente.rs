@@ -382,8 +382,7 @@ pub(crate) fn sistema(cfg: &Value) -> String {
     } else {
         scritto
     };
-    let t = nova_platform::orologio::adesso();
-    let adesso = come_python(&nova_calendario::da_istante(t, nova_platform::fuso_secondi(t)));
+    let adesso = adesso_nel_prompt();
     let casa = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
         .unwrap_or_default();
@@ -397,6 +396,15 @@ pub(crate) fn sistema(cfg: &Value) -> String {
         .unwrap_or("it");
     let intero = nova_contesto::sistema::componi(&modello, &utente, &adesso, &casa, lingua);
     nova_contesto::sistema::per_il_demone(&intero)
+}
+
+/// La data e l'ora di adesso, come le scrive il prompt di sistema.
+pub(crate) fn adesso_nel_prompt() -> String {
+    let t = nova_platform::orologio::adesso();
+    come_python(&nova_calendario::da_istante(
+        t,
+        nova_platform::fuso_secondi(t),
+    ))
 }
 
 /// Il prompt dei turni di Nova: quello di sistema e, coi Dot accesi, le
@@ -595,6 +603,7 @@ pub async fn fai_un_turno(
         .sessione(nome, || Sessione::nuova(&prompt, Vec::new()))
         .await;
     let mut s = sessione.lock().await;
+    s.rinfresca_la_data(&adesso_nel_prompt());
     if ricomincia {
         s.ricomincia();
     }

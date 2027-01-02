@@ -594,6 +594,15 @@ impl Progetto {
         }
     }
 
+    /// Toglie dalla squadra chi non c'e' piu' (D466). AR licenzia chi e'
+    /// fermo da un mese, e un progetto che dorme piu' a lungo si sveglia con
+    /// la squadra di allora: il 31 dicembre S0ex1 si e' fermato perche' un
+    /// compito andava a un aiuto licenziato a novembre. Dimenticato, quel
+    /// ruolo e' uno da trovare, e AR ne trova un altro.
+    pub fn dimentica_chi_non_c_e(&mut self, c_e: impl Fn(&str) -> bool) {
+        self.squadra.retain(|_, dot| c_e(dot));
+    }
+
     /// I Dot che hanno un compito aperto nel progetto.
     pub fn occupati(&self) -> BTreeSet<String> {
         self.lavori
@@ -614,17 +623,19 @@ impl Progetto {
             return Some(ChiLibero::Lui(primo));
         }
         let base = ruolo_di(chi);
-        let aiuti: Vec<&String> = (1..=AIUTI_PER_RUOLO)
-            .filter_map(|k| self.squadra.get(&ruolo_dell_aiuto(&base, k)))
-            .collect();
-        if let Some(a) = aiuti.iter().find(|a| !occupati.contains(**a)) {
-            return Some(ChiLibero::Aiuto((*a).clone()));
+        let posti = (1..=AIUTI_PER_RUOLO).map(|k| ruolo_dell_aiuto(&base, k));
+        // Il primo posto vuoto, che non e' per forza l'ultimo: il primo
+        // aiuto puo' essere stato licenziato, e il secondo no (D466).
+        let mut vuoto = None;
+        for posto in posti {
+            match self.squadra.get(&posto) {
+                Some(a) if !occupati.contains(a) => return Some(ChiLibero::Aiuto(a.clone())),
+                Some(_) => {}
+                None => vuoto = vuoto.or(Some(posto)),
+            }
         }
-        if aiuti.len() < AIUTI_PER_RUOLO {
-            return Some(ChiLibero::DaTrovare {
-                ruolo: ruolo_dell_aiuto(&base, aiuti.len() + 1),
-                di: primo,
-            });
+        if let Some(ruolo) = vuoto {
+            return Some(ChiLibero::DaTrovare { ruolo, di: primo });
         }
         Some(ChiLibero::InCoda(primo))
     }
@@ -1395,6 +1406,36 @@ mod prove {
         let t = testo_del_compito(&p, &pi, f, &f.incarichi[1]);
         assert!(t.contains("Questo compito usa la scheda video"), "{t}");
         assert!(!testo_del_compito(&p, &pi, f, &f.incarichi[2]).contains("scheda video"));
+    }
+
+    /// D466: gli aiuti licenziati mentre il progetto dormiva.
+    #[test]
+    fn chi_e_stato_licenziato_esce_dalla_squadra_e_il_suo_posto_e_da_trovare() {
+        let mut p = Progetto::da("s0ex1", &base()).unwrap();
+        p.lavori.clear();
+        p.squadra.clear();
+        p.squadra
+            .insert("dati (aiuto 1)".into(), "dati-aiuto-1".into());
+        p.squadra
+            .insert("dati (aiuto 2)".into(), "dati-aiuto-2".into());
+        p.squadra.insert("sviluppatore".into(), "sviluppo".into());
+        p.dimentica_chi_non_c_e(|d| d == "dati-aiuto-2");
+        let dati = Chi::Reparto("dati".into());
+        let mut occ: BTreeSet<String> = ["dati".to_string()].into();
+        assert_eq!(
+            p.chi_e_libero(&dati, &occ),
+            Some(ChiLibero::Aiuto("dati-aiuto-2".into()))
+        );
+        occ.insert("dati-aiuto-2".into());
+        assert_eq!(
+            p.chi_e_libero(&dati, &occ),
+            Some(ChiLibero::DaTrovare {
+                ruolo: "dati (aiuto 1)".into(),
+                di: "dati".into()
+            }),
+            "il posto vuoto, non quello del secondo"
+        );
+        assert!(!p.squadra.contains_key("sviluppatore"));
     }
 
     #[test]

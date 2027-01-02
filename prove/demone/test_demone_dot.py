@@ -16,6 +16,7 @@ Esce 2 — «qui non si puo' provare» — se il demone non e' costruito.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -236,6 +237,14 @@ try:
     controlla("a un Dot che non c'e' non si affida niente",
               "nessun Dot" in errore("dot/affida", nome="nessuno", testo="x"))
 
+    # Il Dot riposa due mesi (D466): la sua conversazione resta quella, ma il
+    # giorno scritto nelle istruzioni deve tornare quello di oggi.
+    vecchio = re.sub(r"(Data e ora corrente: \w+ )\d\d/\d\d/\d{4}", r"\g<1>07/11/2001",
+                     conv["messaggi"][0]["content"])
+    controlla("le istruzioni dicono la data", "07/11/2001" in vecchio, vecchio[:200])
+    conv["messaggi"][0]["content"] = vecchio
+    (DOT / "conversazione.json").write_text(json.dumps(conv, ensure_ascii=False), encoding="utf-8")
+
     print("\n3. un Dot non chiede il permesso all'utente: chiede al custode")
     id2 = rpc("dot/affida", nome="ricercatore", testo="scrivi il file degli appunti")["id"]
     c = aspetta("ricercatore", id2, {"fatto", "fallito"})
@@ -257,6 +266,10 @@ try:
     controlla("la conversazione continua: c'e' anche il primo compito",
               any("Compito n. 1" in str(m.get("content")) for m in conv["messaggi"])
               and any("Compito n. 2" in str(m.get("content")) for m in conv["messaggi"]))
+    controlla("e nelle istruzioni la data e' quella di oggi, non quella di quando e' nata",
+              time.strftime("%d/%m/%Y") in conv["messaggi"][0]["content"]
+              and "07/11/2001" not in conv["messaggi"][0]["content"],
+              conv["messaggi"][0]["content"][:200])
 
     print("\n4. fermare un Dot ferma il suo compito, e il ciclo va avanti")
     id3 = rpc("dot/affida", nome="ricercatore", testo="un compito lento da fermare")["id"]

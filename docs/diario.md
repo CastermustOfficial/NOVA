@@ -12581,3 +12581,28 @@ pulsante.
 Gio vuole vederla fare cose fuori di qui: il suo portfolio, Kaggle, Netlify.
 Segnate. E vuole rivedere i Dot al lavoro: le loro
 ultime conversazioni sono del 7 novembre.
+
+## 30 dicembre 2026 — «Continua coi Dot, porelli»
+
+Li ho fatti ripartire alle tre del pomeriggio. Il primo si e' trovato
+davanti al brevetto, ha controllato, ha scritto che Gio non aveva detto di
+si' e si e' fermato: quello che doveva fare. Il secondo pure. Il terzo ha
+cercato la sua conversazione di novembre, e Claude Code non l'aveva piu'.
+Fermo il Dot, fermo il progetto, undici minuti dopo il via.
+
+Mentre leggevo le loro conversazioni ho visto la data: per uno di loro era
+ancora il 7 novembre, per un altro il 14 ottobre. Nessuno gli aveva detto
+che il tempo era passato.
+
+## 31 dicembre 2026 — Una bella idea che non funziona
+
+Ho detto a Gio come stava S0ex1: sui testi veri la forma compressa occupa di
+piu', non di meno. Lui non ha fatto una piega: cercano forme nuove, e intanto
+scrivono un paper che spieghi perche' quella non va.
+
+L'Architetto ci ha messo sette minuti. Prima si calcola quanto potrebbe
+risparmiare ogni famiglia di forme, e a quale numero la si scarta; poi la si
+scrive. Il paper ha un revisore che deve cercare di smentirlo.
+
+Poi il progetto si e' fermato di nuovo: due aiutanti erano stati licenziati a
+novembre, e nessuno l'aveva detto alla squadra. Li ho richiamati.
